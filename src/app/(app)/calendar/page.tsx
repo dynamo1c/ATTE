@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import Link from "next/link";
 import { getDb } from "@/db/client";
 import { ActionForm, Field, SubmitButton } from "@/components/action-form";
-import { Card, Input, PageHeader, Select, buttonClass } from "@/components/ui";
+import { Card, Input, PageHeader, Select, buttonClass, Chevron } from "@/components/ui";
 import { canEditCalendar, classTeacherClassIds, hodDepartmentIds, seesWholeCollege } from "@/lib/auth/permissions";
 import { addDays, isoWeekday, todayIn, weekStart } from "@/lib/domain/dates";
 import { WEEKDAYS } from "@/server/class-data";
@@ -68,16 +68,17 @@ export default async function CalendarPage(props: PageProps<"/calendar">) {
   return (
     <>
       <PageHeader
+        section
         title="Calendar"
         subtitle={`Holidays and exam days stop regular classes. Days not listed follow the normal week (Sunday off).${canDelete ? "" : " Kept by the college office."}`}
         actions={
           <div className="flex items-center gap-2">
-            <Link href={`/calendar?m=${prevMonth}`} className={buttonClass("secondary", "sm")}>
-              ←
+            <Link href={`/calendar?m=${prevMonth}`} className={buttonClass("secondary", "sm")} aria-label="Previous month">
+              <Chevron dir="left" />
             </Link>
             <span className="min-w-36 text-center text-sm font-medium">{monthLabel}</span>
-            <Link href={`/calendar?m=${nextMonth}`} className={buttonClass("secondary", "sm")}>
-              →
+            <Link href={`/calendar?m=${nextMonth}`} className={buttonClass("secondary", "sm")} aria-label="Next month">
+              <Chevron />
             </Link>
             {month !== today.slice(0, 7) && (
               <Link href="/calendar" className={buttonClass("ghost", "sm")}>
@@ -103,7 +104,7 @@ export default async function CalendarPage(props: PageProps<"/calendar">) {
                 <div className={`mb-1 text-xs ${d === today ? "inline-block rounded-full bg-blue-700 px-1.5 font-semibold text-white" : "text-slate-500"}`}>{Number(d.slice(8))}</div>
                 <div className="space-y-1">
                   {(byDate.get(d) ?? []).map((e) => (
-                    <div key={e.id} className={`group rounded border px-1 py-0.5 text-[11px] leading-tight ${TYPE_STYLE[e.type]}`}>
+                    <div key={e.id} className={`group rounded border px-1 py-0.5 text-[0.6875rem] leading-tight ${TYPE_STYLE[e.type]}`}>
                       <div className="flex items-start justify-between gap-1">
                         <span>
                           {e.note ?? TYPE_LABEL[e.type]}

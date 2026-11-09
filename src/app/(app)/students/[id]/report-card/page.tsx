@@ -6,6 +6,7 @@ import { NoAccess, PageHeader } from "@/components/ui";
 import { formatDateShort, todayIn } from "@/lib/domain/dates";
 import { requireStaff } from "@/server/current";
 import { getCurrentTerm, parseId } from "@/server/queries";
+import { canViewMarksAndLeave } from "@/lib/auth/permissions";
 import { canViewStudent, getStudent } from "@/server/student-data";
 
 export const metadata = { title: "Report card · MEI Attendance" };
@@ -59,7 +60,7 @@ export default async function ReportCardPage(props: PageProps<"/students/[id]/re
       {m ? (
         <>
           <StudentAttendanceCard studentId={s.id} classId={m.classGroupId} forParent />
-          <StudentMarksCard studentId={s.id} classId={m.classGroupId} forParent />
+          {canViewMarksAndLeave(me.actor) && <StudentMarksCard studentId={s.id} classId={m.classGroupId} forParent />}
         </>
       ) : (
         <p className="text-sm text-slate-600">Not in a class this term.</p>

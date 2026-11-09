@@ -19,7 +19,7 @@ export function MessagePreview({ text, channel }: { text: string; channel: "WHAT
   return (
     <details className="max-w-md">
       <summary className="cursor-pointer truncate text-sm text-slate-700">{first}</summary>
-      <div className={`mt-2 rounded-lg p-3 text-sm whitespace-pre-wrap shadow-sm ${channel === "WHATSAPP" ? "bg-[#dcf8c6] text-slate-900" : "bg-slate-100 font-mono text-xs text-slate-800"}`} lang="kn">
+      <div className={`mt-2 rounded-lg p-3 text-sm whitespace-pre-wrap ${channel === "WHATSAPP" ? "bg-[#dcf8c6] text-slate-900" : "bg-slate-100 font-mono text-xs text-slate-800"}`} lang="kn">
         {text}
       </div>
     </details>

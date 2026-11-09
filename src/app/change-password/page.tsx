@@ -15,7 +15,7 @@ export default async function ChangePasswordPage() {
         <p className="mt-1 text-sm text-slate-500">
           {me.mustChangePassword ? `Welcome, ${me.name}. Please set your own password before continuing.` : `Signed in as ${me.name}.`}
         </p>
-        <div className="mt-6 rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="mt-6 rounded-md border border-slate-300 bg-white p-6">
           <ActionForm action={changePasswordAction} className="space-y-4">
             <Field label="Current password" name="current">
               <Input id="current" name="current" type="password" autoComplete="current-password" />

@@ -2,12 +2,13 @@ import Link from "next/link";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { DayTimetable } from "@/components/day-timetable";
-import { Badge, Card, Empty, Input, PageHeader, Select, Table, Td, Th, buttonClass } from "@/components/ui";
+import { FilterForm } from "@/components/filters";
+import { Badge, Card, Empty, Input, PageHeader, Select, Table, Tabs, Td, Th, buttonClass, Chevron, StatusCell } from "@/components/ui";
 import { coverDepartmentIds, hodDepartmentIds, isAdmin } from "@/lib/auth/permissions";
 import { addDays, formatDateLong, formatDateShort, isIsoDate, todayIn } from "@/lib/domain/dates";
 import { lockState } from "@/lib/domain/marking";
 import { generateSessions } from "@/server/generate-sessions";
-import { listSessions, markableClassIds } from "@/server/attendance-data";
+import { listSessions, markableClassIds, SESSION_LIST_LIMIT } from "@/server/attendance-data";
 import { requireStaff } from "@/server/current";
 import { listPeriods } from "@/server/class-data";
 import { departmentDay } from "@/server/department-day";
@@ -15,7 +16,7 @@ import { getCurrentTerm, getSettings, listClasses, listDepartments } from "@/ser
 
 export const metadata = { title: "Attendance · MEI Attendance" };
 
-const VIEWS = { timetable: "Timetable", today: "My classes today", pending: "Not yet entered", date: "Pick a day" } as const;
+const VIEWS = { timetable: "Day grid", today: "Today", pending: "Not entered", date: "Pick a day" } as const;
 
 /** Current time in college time as "HH:MM", to tell a class that is due from one that hasn't started. */
 const nowHHMM = () => new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -38,14 +39,28 @@ export default async function AttendancePage(props: PageProps<"/attendance">) {
   await generateSessions(getDb(), { classIds: classIds ?? undefined, until: today, reuse: true });
 
   const settings = await getSettings();
-  const range = view === "pending" ? { from: addDays(today, -45), to: today } : view === "date" ? { from: day, to: day } : { from: today, to: today };
+  const now = nowHHMM();
+  // Not entered: everything this term, so nothing older quietly drops off the list (the dashboard counts the same).
+  const term = await getCurrentTerm();
+  const range = view === "pending" ? { from: term?.startsOn ?? addDays(today, -45), to: today } : view === "date" ? { from: day, to: day } : { from: today, to: today };
   const rows = view === "timetable" ? [] : await listSessions(me.actor, { ...range, scope, onlyPending: view === "pending" });
   const grid = view === "timetable" ? await loadGrid(me.actor, me.id, day, typeof sp.dept === "string" ? sp.dept : undefined) : null;
 
-  const { rows: [pendingRequests] } = await getDb().execute<{ n: number }>(sql`
+  const {
+    rows: [pendingRequests],
+  } = await getDb().execute<{ n: number }>(sql`
     SELECT count(*)::int AS n FROM attendance_edit_request r
     JOIN class_session cs ON cs.id = r.session_id JOIN course_offering o ON o.id = cs.offering_id JOIN class_group cg ON cg.id = o.class_group_id
-    WHERE r.status = 'PENDING' AND ${isAdmin(me.actor) ? sql`true` : hodDepartmentIds(me.actor).length ? sql`cg.department_id IN (${sql.join(hodDepartmentIds(me.actor).map((d) => sql`${d}`), sql`, `)})` : sql`r.requested_by = ${me.id}`}`);
+    WHERE r.status = 'PENDING' AND ${
+      isAdmin(me.actor)
+        ? sql`true`
+        : hodDepartmentIds(me.actor).length
+          ? sql`cg.department_id IN (${sql.join(
+              hodDepartmentIds(me.actor).map((d) => sql`${d}`),
+              sql`, `,
+            )})`
+          : sql`r.requested_by = ${me.id}`
+    }`);
 
   const link = (patch: Record<string, string>) => {
     const q = new URLSearchParams({ view, scope, ...(view === "date" || view === "timetable" ? { day } : {}), ...(grid?.dept ? { dept: String(grid.dept.id) } : {}), ...patch });
@@ -54,34 +69,27 @@ export default async function AttendancePage(props: PageProps<"/attendance">) {
 
   return (
     <>
-      <PageHeader
-        title="Attendance"
-        subtitle={`Teachers can change attendance for ${settings.attendanceLockDays} day${settings.attendanceLockDays === 1 ? "" : "s"} after a class; after that the HOD approves changes.`}
-        actions={
-          <Link href="/attendance/requests" className={buttonClass("secondary", "sm")}>
-            Change requests {pendingRequests.n > 0 && <Badge tone="amber">{pendingRequests.n}</Badge>}
+      <PageHeader section title="Attendance" />
+
+      <Tabs
+        items={(Object.keys(VIEWS) as (keyof typeof VIEWS)[])
+          .filter((v) => (v === "timetable" ? hasGrid : v === "date" ? !hasGrid : true))
+          .map((v) => ({ href: link({ view: v }), label: VIEWS[v], active: v === view }))}
+        aside={
+          <Link href="/attendance/requests" className="flex min-h-11 items-center gap-1.5 whitespace-nowrap text-sm font-medium text-blue-700 hover:underline">
+            Changes {pendingRequests.n > 0 && <Badge tone="amber">{pendingRequests.n}</Badge>}
           </Link>
         }
       />
-
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).filter((v) => v !== "timetable" || hasGrid).map((v) => (
-          <Link key={v} href={link({ view: v })} className={`rounded-md px-3 py-1.5 text-sm ${v === view ? "bg-blue-700 text-white" : "border border-slate-300 bg-white text-slate-700"}`}>
-            {VIEWS[v]}
-          </Link>
-        ))}
-        {canSeeDept && view !== "timetable" && (
-          <span className="ml-auto flex gap-1 text-sm">
-            <Link href={link({ scope: "mine" })} className={scope === "mine" ? "font-semibold text-blue-800" : "text-slate-600 hover:underline"}>
-              My classes
-            </Link>
-            <span className="text-slate-300">|</span>
-            <Link href={link({ scope: "department" })} className={scope === "department" ? "font-semibold text-blue-800" : "text-slate-600 hover:underline"}>
-              {isAdmin(me.actor) ? "All departments" : "Whole department"}
-            </Link>
-          </span>
-        )}
-      </div>
+      {canSeeDept && view !== "timetable" && (
+        <Tabs
+          className="border-b-0"
+          items={[
+            { href: link({ scope: "mine" }), label: "My classes", active: scope === "mine" },
+            { href: link({ scope: "department" }), label: isAdmin(me.actor) ? "All departments" : "Whole department", active: scope === "department" },
+          ]}
+        />
+      )}
 
       {view === "date" && (
         <form method="get" className="mb-4 flex items-end gap-2">
@@ -94,7 +102,7 @@ export default async function AttendancePage(props: PageProps<"/attendance">) {
 
       {grid && (
         <>
-          <form method="get" className="mb-3 flex flex-wrap items-center gap-2">
+          <FilterForm className="mb-3 flex flex-wrap items-center gap-2">
             <input type="hidden" name="view" value="timetable" />
             {grid.departments.length > 1 && (
               <Select name="dept" defaultValue={grid.dept?.id} aria-label="Department" className="w-auto">
@@ -106,30 +114,38 @@ export default async function AttendancePage(props: PageProps<"/attendance">) {
               </Select>
             )}
             <Link href={link({ day: addDays(day, -1) })} className={buttonClass("secondary", "sm")} aria-label="Previous day">
-              ←
+              <Chevron dir="left" />
             </Link>
             <Input type="date" name="day" defaultValue={day} max={today} aria-label="Day" className="w-40" />
-            <button className={buttonClass("secondary", "sm")}>Show</button>
+            <noscript>
+              <button className={buttonClass("secondary", "sm")}>Show</button>
+            </noscript>
             {day < today && (
               <Link href={link({ day: addDays(day, 1) })} className={buttonClass("secondary", "sm")} aria-label="Next day">
-                →
+                <Chevron />
               </Link>
             )}
-            <span className="text-sm font-medium text-slate-800">
+            {day < today && (
+              <Link href={link({ day: today })} className="flex min-h-9 items-center px-2 text-sm font-medium text-blue-700 hover:underline">
+                Today
+              </Link>
+            )}
+            <p className="basis-full text-[0.9375rem] font-semibold text-slate-900">
               {grid.dept?.code} · {day === today ? "Today, " : ""}
               {formatDateLong(day)}
+            </p>
+          </FilterForm>
+          <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-slate-600">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block size-3.5 rounded-sm border border-amber-400 bg-amber-100" aria-hidden />
+              Not taken yet: any teacher of the department can take it
             </span>
-          </form>
-          <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-            <span>
-              <span className="mr-1 inline-block size-2.5 rounded-sm border border-amber-400 bg-amber-50 align-middle" />
-              Take: nobody has saved it yet (any teacher of the department can)
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block size-3.5 rounded-sm border border-green-300 bg-green-50" aria-hidden />
+              Done, with who saved it
             </span>
-            <span>
-              <span className="mr-1 inline-block size-2.5 rounded-sm border border-green-300 bg-green-50 align-middle" />✓ saved, with who saved it
-            </span>
-            <span>
-              <span className="mr-1 inline-block size-2.5 rounded-sm ring-1 ring-blue-400 align-middle" />
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block size-3.5 rounded-sm ring-2 ring-blue-500" aria-hidden />
               Your subject
             </span>
           </p>
@@ -142,65 +158,95 @@ export default async function AttendancePage(props: PageProps<"/attendance">) {
               <Empty>No classes on this day (holiday, exam day or Sunday).</Empty>
             </Card>
           ) : (
-            <DayTimetable classes={grid.classes} periods={grid.periods} sessions={grid.sessions} now={day === today ? nowHHMM() : "24:00"} lock={lockState(day, today, settings.attendanceLockDays)} viewerId={me.id} />
+            <DayTimetable
+              classes={grid.classes}
+              periods={grid.periods}
+              sessions={grid.sessions}
+              now={day === today ? now : "24:00"}
+              lock={lockState(day, today, settings.attendanceLockDays)}
+              viewerId={me.id}
+              past={day < today}
+            />
           )}
         </>
       )}
 
       {!grid && (
-      <Card>
-        {rows.length === 0 ? (
-          <Empty>{view === "pending" ? "Nothing pending. Every class is entered. ✓" : view === "today" ? "No classes today." : "No classes on this day."}</Empty>
-        ) : (
-          <Table>
-            <thead>
-              <tr>
-                <Th>Date</Th>
-                <Th>Time</Th>
-                <Th>Class</Th>
-                <Th>Subject</Th>
-                <Th>Status</Th>
-                <Th />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => {
-                const lock = lockState(r.date, today, settings.attendanceLockDays);
-                return (
-                  <tr key={r.id}>
-                    <Td className="whitespace-nowrap">{r.date === today ? "Today" : formatDateShort(r.date)}</Td>
-                    <Td className="tabular-nums">{r.starts_at}</Td>
-                    <Td>{r.class_name}</Td>
-                    <Td>
-                      {r.subject}
-                      {r.component === "PRACTICAL" && " Lab"}
-                      {r.batch_scope !== "ALL" && <span className="ml-1 text-xs text-slate-500">{r.batch_scope}</span>}
-                      {scope === "department" && !r.mine && <span className="ml-1 text-xs text-slate-400">(not yours)</span>}
-                    </Td>
-                    <Td>
-                      {r.status === "HELD" ? (
-                        <Badge tone="green">Entered</Badge>
-                      ) : r.status === "SCHEDULED" ? (
-                        lock === "LOCKED" ? <Badge tone="red">Late — needs HOD</Badge> : <Badge tone="amber">Pending</Badge>
-                      ) : r.status === "NOT_HELD" ? (
-                        <Badge>Not held</Badge>
-                      ) : (
-                        <Badge>Cancelled</Badge>
-                      )}
-                    </Td>
-                    <Td>
-                      <Link href={`/attendance/${r.id}`} className={buttonClass(r.status === "SCHEDULED" ? "primary" : "secondary", "sm")}>
-                        {r.status === "SCHEDULED" ? "Take attendance" : "Open"}
-                      </Link>
-                    </Td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </Table>
-        )}
-      </Card>
+        <Card>
+          {rows.length === 0 ? (
+            <Empty>{view === "pending" ? "Every class is entered. Nothing is pending." : view === "today" ? "No classes for you today." : "No classes on this day."}</Empty>
+          ) : (
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Subject</Th>
+                  <Th>Class</Th>
+                  <Th>Date</Th>
+                  <Th>Time</Th>
+                  <Th>Status</Th>
+                  <Th />
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const lock = lockState(r.date, today, settings.attendanceLockDays);
+                  const date = r.date === today ? "Today" : formatDateShort(r.date);
+                  return (
+                    <tr key={r.id}>
+                      <Td>
+                        <span className="font-semibold">
+                          {r.subject}
+                          {r.component === "PRACTICAL" && " Lab"}
+                        </span>
+                        {r.batch_scope !== "ALL" && <span className="ml-1 text-sm text-slate-600">{r.batch_scope}</span>}
+                        {scope === "department" && !r.mine && <span className="ml-1 text-sm text-slate-500">(not yours)</span>}
+                        <span className="block text-sm text-slate-600 tabular-nums md:hidden">
+                          {r.class_name} · {date} · {r.starts_at}
+                        </span>
+                      </Td>
+                      <Td cell="hide">{r.class_name}</Td>
+                      <Td cell="hide" className="whitespace-nowrap">
+                        {date}
+                      </Td>
+                      <Td cell="hide" className="tabular-nums">
+                        {r.starts_at}
+                      </Td>
+                      <Td cell="status">
+                        {r.status === "HELD" ? (
+                          <StatusCell tone="green">Done</StatusCell>
+                        ) : r.status === "SCHEDULED" && r.date === today && r.starts_at > now ? (
+                          <StatusCell outline>Later</StatusCell>
+                        ) : r.status === "SCHEDULED" ? (
+                          lock === "LOCKED" ? (
+                            <StatusCell tone="red" solid title="Late: the HOD has to approve entering it now">
+                              Locked
+                            </StatusCell>
+                          ) : (
+                            <StatusCell tone="amber" solid>
+                              Not taken
+                            </StatusCell>
+                          )
+                        ) : (
+                          <StatusCell outline>{r.status === "NOT_HELD" ? "Not held" : "Cancelled"}</StatusCell>
+                        )}
+                      </Td>
+                      <Td className="max-md:pt-2">
+                        <Link href={`/attendance/${r.id}`} className={buttonClass(r.status === "SCHEDULED" ? "primary" : "secondary", "sm")}>
+                          {r.status === "SCHEDULED" ? "Take attendance" : "Open"}
+                        </Link>
+                      </Td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </Table>
+          )}
+          {rows.length >= SESSION_LIST_LIMIT && <p className="mt-3 text-sm text-slate-600">Showing the newest {SESSION_LIST_LIMIT}. Older ones appear as these are entered.</p>}
+        </Card>
       )}
+      <p className="mt-4 text-sm text-slate-600">
+        Teachers can change attendance for {settings.attendanceLockDays} day{settings.attendanceLockDays === 1 ? "" : "s"} after a class; after that the HOD approves changes.
+      </p>
     </>
   );
 }
@@ -222,4 +268,3 @@ async function loadGrid(actor: Parameters<typeof coverDepartmentIds>[0], viewerI
     sessions,
   };
 }
-

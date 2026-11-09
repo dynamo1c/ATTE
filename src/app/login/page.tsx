@@ -18,9 +18,9 @@ export default async function LoginPage(props: PageProps<"/login">) {
         <div className="mb-6 text-center">
           <Logo className="mx-auto h-16" />
           <h1 className="mt-4 text-2xl font-semibold text-slate-900">Staff sign in</h1>
-          <p className="mt-1 text-sm text-slate-500">Attendance · Marks · Parent updates</p>
+          <p className="mt-1 text-sm text-slate-600">Attendance · Marks · Parent updates</p>
         </div>
-        <div className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="rounded-md border border-slate-300 bg-white p-6">
           <LoginForm next={typeof next === "string" ? next : ""} />
         </div>
         <p className="mt-4 text-center text-xs text-slate-500">Forgot your password? Ask the college admin to reset it.</p>

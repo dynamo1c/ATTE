@@ -1,0 +1,46 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [
+      ".impeccable/mocks/decision/assigned.html"
+    ],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/assigned.html"
+        ],
+        "createdAt": "2026-11-08T04:33:46.013Z",
+        "reason": "Claude: throwaway decision sketch for the direction round, not shipped UI; the real build is checked separately"
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "files": [
+          ".impeccable/mocks/decision/canon.html"
+        ],
+        "createdAt": "2026-11-08T04:33:46.349Z",
+        "reason": "Claude: canon card deliberately depicts the category-standard look (Inter), throwaway decision sketch"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/model-pick.html"
+        ],
+        "createdAt": "2026-11-08T05:08:59.416Z",
+        "reason": "Claude: spent decision sketch of an unchosen direction (owner chose Reservation Chart); deliberately uses that direction's font"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/canon.html"
+        ],
+        "createdAt": "2026-11-08T05:08:59.768Z",
+        "reason": "Claude: spent decision sketch of an unchosen direction (owner chose Reservation Chart); deliberately uses that direction's font"
+      }
+    ]
+  }
+}

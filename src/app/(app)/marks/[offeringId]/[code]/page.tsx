@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { EntryCell, StatusPill } from "@/components/marks";
 import { Card, Empty, NoAccess, PageHeader, Table, Td, Th } from "@/components/ui";
-import { canEnterMarks, canViewClass } from "@/lib/auth/permissions";
+import { canEnterMarks, canViewClass, canViewMarksAndLeave } from "@/lib/auth/permissions";
 import { formatDateShort, todayIn } from "@/lib/domain/dates";
 import { formatEntry, formatMark } from "@/lib/domain/marks";
 import { requireStaff } from "@/server/current";
@@ -19,7 +19,7 @@ export default async function MarkEntryPage(props: PageProps<"/marks/[offeringId
   const offeringId = parseId(params.offeringId);
   let ctx = offeringId ? await getOfferingMarks(offeringId) : null;
   if (!ctx) notFound();
-  if (!canViewClass(me.actor, ctx.classRef)) return <NoAccess what="this subject" />;
+  if (!canViewMarksAndLeave(me.actor) || !canViewClass(me.actor, ctx.classRef)) return <NoAccess what="this subject" />;
   let part = ctx.parts.find((p) => p.code === params.code);
   if (!part) notFound();
   const canEdit = canEnterMarks(me.actor, { classRef: ctx.classRef, assignedStaffIds: part.assignedStaffIds });
@@ -110,7 +110,7 @@ export default async function MarkEntryPage(props: PageProps<"/marks/[offeringId
                       {r.name}
                       <div className="font-mono text-xs text-slate-500">{r.regNo}</div>
                     </Td>
-                    <Td className="text-right">
+                    <Td cell="status" className="text-right">
                       <EntryCell entry={r.entry ?? undefined} />
                     </Td>
                   </tr>

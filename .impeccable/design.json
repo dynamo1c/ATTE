@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-08T00:00:00+05:30",
+  "title": "Design System: MEI Attendance",
+  "extensions": {
+    "colorMeta": {
+      "coach": { "role": "primary", "displayName": "Coach Blue", "canonical": "#1e3a78", "tonalRamp": ["#0b1733", "#11234b", "#172e61", "#1e3a78", "#3d5da6", "#8ea5d6", "#dce4f4", "#eef2fa"] },
+      "coach-deep": { "role": "primary", "displayName": "Coach Deep", "canonical": "#172e61", "tonalRamp": ["#0b1733", "#11234b", "#172e61", "#1e3a78", "#3d5da6", "#8ea5d6", "#dce4f4", "#eef2fa"] },
+      "coach-night": { "role": "primary", "displayName": "Coach Night", "canonical": "#11234b", "tonalRamp": ["#0b1733", "#11234b", "#172e61", "#1e3a78", "#3d5da6", "#8ea5d6", "#dce4f4", "#eef2fa"] },
+      "coach-mist": { "role": "primary", "displayName": "Coach Mist", "canonical": "#b9c8e8", "tonalRamp": ["#0b1733", "#11234b", "#172e61", "#1e3a78", "#3d5da6", "#8ea5d6", "#b9c8e8", "#eef2fa"] },
+      "coach-tint": { "role": "primary", "displayName": "Coach Tint", "canonical": "#eef2fa", "tonalRamp": ["#0b1733", "#11234b", "#172e61", "#1e3a78", "#3d5da6", "#8ea5d6", "#dce4f4", "#eef2fa"] },
+      "focus-blue": { "role": "primary", "displayName": "Focus Blue", "canonical": "#3d5da6", "tonalRamp": ["#0b1733", "#11234b", "#172e61", "#2c4a8f", "#3d5da6", "#5f7dbe", "#b9c8e8", "#eef2fa"] },
+      "chart-ground": { "role": "neutral", "displayName": "Chart-Paper Ground", "canonical": "#f2f3ef", "tonalRamp": ["#0d0f12", "#262a33", "#3b4150", "#5f6575", "#c7cbd3", "#dde0e4", "#ebedea", "#f2f3ef"] },
+      "sheet": { "role": "neutral", "displayName": "Sheet White", "canonical": "#ffffff", "tonalRamp": ["#0d0f12", "#262a33", "#3b4150", "#5f6575", "#c7cbd3", "#dde0e4", "#f4f5f2", "#ffffff"] },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#16181d", "tonalRamp": ["#0d0f12", "#16181d", "#262a33", "#3b4150", "#4d5363", "#737987", "#c7cbd3", "#f4f5f2"] },
+      "rule": { "role": "neutral", "displayName": "Rule", "canonical": "#c7cbd3", "tonalRamp": ["#16181d", "#262a33", "#3b4150", "#5f6575", "#737987", "#c7cbd3", "#dde0e4", "#f4f5f2"] },
+      "rule-soft": { "role": "neutral", "displayName": "Rule Soft", "canonical": "#e3e5e9", "tonalRamp": ["#16181d", "#262a33", "#3b4150", "#5f6575", "#737987", "#c7cbd3", "#e3e5e9", "#f4f5f2"] },
+      "hairline": { "role": "neutral", "displayName": "Hairline", "canonical": "#dde0e4", "tonalRamp": ["#16181d", "#262a33", "#3b4150", "#5f6575", "#737987", "#c7cbd3", "#dde0e4", "#f4f5f2"] },
+      "ink-muted": { "role": "neutral", "displayName": "Ink Muted", "canonical": "#4d5363", "tonalRamp": ["#0d0f12", "#16181d", "#262a33", "#3b4150", "#4d5363", "#737987", "#c7cbd3", "#f4f5f2"] },
+      "ink-faint": { "role": "neutral", "displayName": "Ink Faint", "canonical": "#5f6575", "tonalRamp": ["#0d0f12", "#16181d", "#262a33", "#3b4150", "#5f6575", "#737987", "#c7cbd3", "#f4f5f2"] },
+      "paper-grey": { "role": "neutral", "displayName": "Paper Grey", "canonical": "#ebedea", "tonalRamp": ["#0d0f12", "#262a33", "#3b4150", "#5f6575", "#c7cbd3", "#dde0e4", "#ebedea", "#f4f5f2"] },
+      "alarm-red": { "role": "tertiary", "displayName": "Alarm Red", "canonical": "oklch(50.5% 0.213 27.518)", "tonalRamp": ["oklch(25.8% 0.092 26.042)", "oklch(39.6% 0.141 25.723)", "oklch(50.5% 0.213 27.518)", "oklch(57.7% 0.245 27.325)", "oklch(70.4% 0.191 22.216)", "oklch(80.8% 0.114 19.571)", "oklch(93.6% 0.032 17.717)", "oklch(97.1% 0.013 17.38)"] },
+      "alarm-red-pale": { "role": "tertiary", "displayName": "Alarm Red Pale", "canonical": "oklch(97.1% 0.013 17.38)", "tonalRamp": ["oklch(25.8% 0.092 26.042)", "oklch(39.6% 0.141 25.723)", "oklch(50.5% 0.213 27.518)", "oklch(57.7% 0.245 27.325)", "oklch(70.4% 0.191 22.216)", "oklch(80.8% 0.114 19.571)", "oklch(93.6% 0.032 17.717)", "oklch(97.1% 0.013 17.38)"] },
+      "open-amber": { "role": "tertiary", "displayName": "Open Amber", "canonical": "oklch(76.9% 0.188 70.08)", "tonalRamp": ["oklch(27.9% 0.077 45.635)", "oklch(41.4% 0.112 45.904)", "oklch(55.5% 0.163 48.998)", "oklch(66.6% 0.179 58.318)", "oklch(76.9% 0.188 70.08)", "oklch(87.9% 0.169 91.605)", "oklch(96.2% 0.059 95.617)", "oklch(98.7% 0.022 95.277)"] },
+      "open-amber-pale": { "role": "tertiary", "displayName": "Open Amber Pale", "canonical": "oklch(98.7% 0.022 95.277)", "tonalRamp": ["oklch(27.9% 0.077 45.635)", "oklch(41.4% 0.112 45.904)", "oklch(55.5% 0.163 48.998)", "oklch(66.6% 0.179 58.318)", "oklch(76.9% 0.188 70.08)", "oklch(87.9% 0.169 91.605)", "oklch(96.2% 0.059 95.617)", "oklch(98.7% 0.022 95.277)"] },
+      "open-amber-cell": { "role": "tertiary", "displayName": "Open Amber Cell", "canonical": "oklch(96.2% 0.059 95.617)", "tonalRamp": ["oklch(27.9% 0.077 45.635)", "oklch(41.4% 0.112 45.904)", "oklch(55.5% 0.163 48.998)", "oklch(66.6% 0.179 58.318)", "oklch(76.9% 0.188 70.08)", "oklch(87.9% 0.169 91.605)", "oklch(96.2% 0.059 95.617)", "oklch(98.7% 0.022 95.277)"] },
+      "clear-green": { "role": "tertiary", "displayName": "Clear Green", "canonical": "oklch(52.7% 0.154 150.069)", "tonalRamp": ["oklch(26.6% 0.065 152.934)", "oklch(39.3% 0.095 152.535)", "oklch(52.7% 0.154 150.069)", "oklch(62.7% 0.194 149.214)", "oklch(72.3% 0.219 149.579)", "oklch(87.1% 0.15 154.449)", "oklch(96.2% 0.044 156.743)", "oklch(98.2% 0.018 155.826)"] },
+      "clear-green-pale": { "role": "tertiary", "displayName": "Clear Green Pale", "canonical": "oklch(98.2% 0.018 155.826)", "tonalRamp": ["oklch(26.6% 0.065 152.934)", "oklch(39.3% 0.095 152.535)", "oklch(52.7% 0.154 150.069)", "oklch(62.7% 0.194 149.214)", "oklch(72.3% 0.219 149.579)", "oklch(87.1% 0.15 154.449)", "oklch(96.2% 0.044 156.743)", "oklch(98.2% 0.018 155.826)"] }
+    },
+    "typographyMeta": {
+      "figure": { "displayName": "Figure", "purpose": "Numbers in the Stats strip on report pages; 2.25rem for the dashboard headline line." },
+      "headline": { "displayName": "Headline", "purpose": "PageHeader title, one per page; hidden on phones when it repeats the section name." },
+      "title": { "displayName": "Title", "purpose": "Sheet (Card) header." },
+      "body": { "displayName": "Body", "purpose": "Rows, forms and buttons on phones." },
+      "body-desk": { "displayName": "Body (laptop)", "purpose": "Rows, forms and buttons from 768px." },
+      "label": { "displayName": "Label", "purpose": "Uppercase table column headers only." },
+      "code": { "displayName": "Code", "purpose": "The .code class: Atkinson Hyperlegible Mono caps for status words, class and department codes, test short names, rail group labels." }
+    },
+    "shadows": [
+      { "name": "action-bar", "value": "0 -2px 8px rgb(22 24 29 / 0.06)", "purpose": "Only the fixed save bar on attendance marking and mark entry, lying over the list beneath it." }
+    ],
+    "motion": [
+      { "name": "colors-150", "value": "color, background-color, border-color 150ms ease", "purpose": "Hover and press colour change on buttons and rail items; nothing moves." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action in an area: Save, Done - show to parents, Import.",
+      "html": "<button class=\"ds-btn-primary\">Save attendance</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border: 0; border-radius: 5px; background: #1e3a78; color: #fff; font-family: 'Atkinson Hyperlegible Next', 'Noto Sans Kannada', ui-sans-serif, system-ui, sans-serif; font-size: 0.9375rem; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 150ms; } .ds-btn-primary:hover { background: #172e61; } .ds-btn-primary:active { background: #11234b; } .ds-btn-primary:focus-visible { outline: 2px solid #3d5da6; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Cancel, Print, Download: white with a ruled stroke.",
+      "html": "<button class=\"ds-btn-secondary\">Print</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border: 1px solid #c7cbd3; border-radius: 5px; background: #fff; color: #262a33; font-family: 'Atkinson Hyperlegible Next', 'Noto Sans Kannada', ui-sans-serif, system-ui, sans-serif; font-size: 0.9375rem; font-weight: 500; cursor: pointer; transition: background-color 150ms, border-color 150ms; } .ds-btn-secondary:hover { border-color: #737987; background: #f4f5f2; } .ds-btn-secondary:focus-visible { outline: 2px solid #3d5da6; outline-offset: 2px; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "In-row and secondary actions in coach blue text.",
+      "html": "<button class=\"ds-btn-ghost\">Edit</button>",
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border: 0; border-radius: 5px; background: transparent; color: #1e3a78; font-family: 'Atkinson Hyperlegible Next', 'Noto Sans Kannada', ui-sans-serif, system-ui, sans-serif; font-size: 0.9375rem; font-weight: 500; cursor: pointer; transition: background-color 150ms; } .ds-btn-ghost:hover { background: #eef2fa; } .ds-btn-ghost:focus-visible { outline: 2px solid #3d5da6; outline-offset: 2px; }"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Text, select and search fields; 44px on phones.",
+      "html": "<input class=\"ds-input\" type=\"search\" placeholder=\"Search name or roll\">",
+      "css": ".ds-input { display: block; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #c7cbd3; border-radius: 5px; background: #fff; color: #16181d; font-family: 'Atkinson Hyperlegible Next', 'Noto Sans Kannada', ui-sans-serif, system-ui, sans-serif; font-size: 0.9375rem; } .ds-input::placeholder { color: #5f6575; } .ds-input:hover { border-color: #737987; } .ds-input:focus { outline: none; border-color: #2c4a8f; box-shadow: 0 0 0 2px rgb(44 74 143 / 0.2); } .ds-input:disabled { background: #ebedea; }"
+    },
+    {
+      "name": "Status Cells",
+      "kind": "chip",
+      "refersTo": "status-cell-alarm",
+      "description": "The row's answer in a fixed box: solid alarm, amber open, pale clear, outline not started.",
+      "html": "<span class=\"ds-cell ds-cell-alarm\">Short</span> <span class=\"ds-cell ds-cell-open\">Take</span> <span class=\"ds-cell ds-cell-clear\">0</span> <span class=\"ds-cell ds-cell-outline\">Not started</span>",
+      "css": ".ds-cell { display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 56px; padding: 0 8px; border-radius: 3px; font-family: 'Atkinson Hyperlegible Next', 'Noto Sans Kannada', ui-sans-serif, system-ui, sans-serif; font-size: 0.75rem; font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; } .ds-cell-alarm { background: oklch(50.5% 0.213 27.518); color: #fff; } .ds-cell-open { background: oklch(76.9% 0.188 70.08); color: oklch(27.9% 0.077 45.635); } .ds-cell-clear { background: oklch(98.2% 0.018 155.826); color: oklch(44.8% 0.119 151.328); } .ds-cell-outline { background: #fff; border: 1px solid #c7cbd3; color: #5f6575; }"
+    },
+    {
+      "name": "Chart Row Sheet",
+      "kind": "card",
+      "refersTo": "sheet",
+      "description": "A white ruled sheet on the ground with RowLinks: name left, status cell right, drawn chevron.",
+      "html": "<section class=\"ds-sheet\"><header class=\"ds-sheet-head\">My class today</header><a class=\"ds-row\" href=\"#\"><span class=\"ds-row-main\"><b>Ananya R</b><small>Attendance 68%</small></span><span class=\"ds-cell-sm\">Short</span><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"#737987\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 3l5 5-5 5\"/></svg></a><a class=\"ds-row\" href=\"#\"><span class=\"ds-row-main\"><b>Bharath K</b><small>Attendance 91%</small></span><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"#737987\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 3l5 5-5 5\"/></svg></a></section>",
+      "css": ".ds-sheet { background: #fff; border: 1px solid #c7cbd3; border-radius: 5px; font-family: 'Atkinson Hyperlegible Next', 'Noto Sans Kannada', ui-sans-serif, system-ui, sans-serif; color: #16181d; } .ds-sheet-head { min-height: 48px; display: flex; align-items: center; padding: 8px 16px; border-bottom: 1px solid #dde0e4; font-size: 0.9375rem; font-weight: 600; } .ds-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 16px; border-bottom: 1px solid #dde0e4; color: inherit; text-decoration: none; } .ds-row:last-child { border-bottom: 0; } .ds-row:hover { background: #eef2fa; } .ds-row:focus-visible { outline: 2px solid #3d5da6; outline-offset: 2px; } .ds-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; } .ds-row-main small { font-size: 0.875rem; color: #4d5363; } .ds-cell-sm { display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 56px; padding: 0 8px; border-radius: 3px; background: oklch(50.5% 0.213 27.518); color: #fff; font-size: 0.75rem; font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }"
+    },
+    {
+      "name": "Marks Strip",
+      "kind": "custom",
+      "refersTo": "status-cell-clear",
+      "description": "A subject's tests as equal cells: solid green shown, amber being entered with marks in, outline not started.",
+      "html": "<ul class=\"ds-strip\"><li class=\"ds-part ds-part-shown\"><b>T1</b><span>shown</span></li><li class=\"ds-part ds-part-open\"><b>T2</b><span>24 in</span></li><li class=\"ds-part\"><b>P1</b><span>—</span></li><li class=\"ds-part\"><b>Act</b><span>—</span></li><li class=\"ds-part\"><b>Final</b><span>—</span></li></ul>",
+      "css": ".ds-strip { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; max-width: 28rem; margin: 0; padding: 0; list-style: none; font-family: 'Atkinson Hyperlegible Next', 'Noto Sans Kannada', ui-sans-serif, system-ui, sans-serif; } .ds-part { height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px solid #c7cbd3; border-radius: 3px; background: #fff; color: #5f6575; } .ds-part b { font-size: 0.8125rem; font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace; font-weight: 700; letter-spacing: 0.02em; line-height: 1; } .ds-part span { margin-top: 2px; font-size: 0.6875rem; line-height: 1; opacity: 0.9; } .ds-part-shown { background: oklch(52.7% 0.154 150.069); border-color: oklch(52.7% 0.154 150.069); color: #fff; } .ds-part-open { background: oklch(96.2% 0.059 95.617); border-color: oklch(82.8% 0.189 84.429); color: oklch(27.9% 0.077 45.635); }"
+    },
+    {
+      "name": "Coach Rail",
+      "kind": "nav",
+      "refersTo": "nav-rail",
+      "description": "Laptop navigation: coach-blue rail, logo on a white plate, grouped sections; the current item joins the ground.",
+      "html": "<nav class=\"ds-rail\"><div class=\"ds-plate\">MEI Polytechnic<small>Attendance &amp; Marks</small></div><p class=\"ds-group\">Daily work</p><a href=\"#\" class=\"ds-item ds-item-on\" aria-current=\"page\">Attendance</a><a href=\"#\" class=\"ds-item\">Marks</a><a href=\"#\" class=\"ds-item\">Leave &amp; OD</a><p class=\"ds-group\">Records</p><a href=\"#\" class=\"ds-item\">Students</a></nav>",
+      "css": ".ds-rail { width: 240px; padding: 16px 0; background: #1e3a78; font-family: 'Atkinson Hyperlegible Next', 'Noto Sans Kannada', ui-sans-serif, system-ui, sans-serif; } .ds-plate { margin: 0 16px 12px; padding: 10px 12px; border-radius: 5px; background: #fff; color: #1e3a78; font-weight: 700; } .ds-plate small { display: block; margin-top: 4px; font-size: 0.75rem; font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; color: #4d5363; } .ds-group { margin: 16px 0 4px; padding: 0 20px; font-size: 0.75rem; font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; color: #b9c8e8; } .ds-item { display: flex; align-items: center; min-height: 40px; margin-left: 8px; padding: 0 12px; border-radius: 5px 0 0 5px; color: #eef2fa; font-size: 0.9375rem; text-decoration: none; transition: background-color 150ms; } .ds-item:hover { background: #172e61; } .ds-item:focus-visible { outline: 2px solid #3d5da6; outline-offset: 2px; } .ds-item-on, .ds-item-on:hover { background: #f2f3ef; color: #11234b; font-weight: 600; }"
+    },
+    {
+      "name": "Phone Bottom Bar",
+      "kind": "nav",
+      "description": "Phone navigation: Dashboard, three main tasks and Menu; 56px targets, a 3px coach-blue marker on the current one.",
+      "html": "<nav class=\"ds-bottom\"><a href=\"#\" class=\"ds-tab\">Dashboard</a><a href=\"#\" class=\"ds-tab ds-tab-on\" aria-current=\"page\">Attendance</a><a href=\"#\" class=\"ds-tab\">Marks</a><a href=\"#\" class=\"ds-tab\">My class</a><button class=\"ds-tab\">Menu</button></nav>",
+      "css": ".ds-bottom { display: flex; border-top: 1px solid #c7cbd3; background: #fff; font-family: 'Atkinson Hyperlegible Next', 'Noto Sans Kannada', ui-sans-serif, system-ui, sans-serif; } .ds-tab { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 4px; border: 0; background: none; color: #4d5363; font: inherit; font-size: 0.8125rem; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; } .ds-tab:focus-visible { outline: 2px solid #3d5da6; outline-offset: -2px; } .ds-tab-on { color: #172e61; font-weight: 600; } .ds-tab-on::before { content: ''; position: absolute; top: 0; left: 12px; right: 12px; height: 3px; border-radius: 0 0 3px 3px; background: #1e3a78; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Reservation Chart",
+    "overview": "Every screen behaves like the printed chart pasted beside a railway coach door: a coach-blue band names where you are, and under it a white ruled sheet lists names down the left with one short status word in the same place on every row. A teacher holding a phone in a bright classroom, or the principal glancing between meetings, reads the answer from arm's length without opening anything. The college's own printed department timetable is the other source: the Attendance grid is laid out like that sheet.\n\nThe system is flat, ruled and dense. Depth comes from three tones only (blue band, pale chart-paper ground, white sheet) and 1px hairlines between rows. Colour is spent on state, not decoration: an alarm (short attendance, a missed class) is a solid red field, open work is amber, and the all-clear is pale. Atkinson Hyperlegible Next for text and its Mono for codes and status words; Noto Sans Kannada for Kannada.\n\nThis is plain Tailwind in a handful of shared components (`src/components/ui.tsx`, `filters.tsx`, `marks.tsx`). Tailwind's `slate-*` and `blue-*` scales are remapped in `globals.css` to the college palette, so any ordinary `slate`/`blue` class already speaks the system. New screens should be assembled from those components rather than new styling.",
+    "keyCharacteristics": [
+      "Coach-blue shell (rail on laptop, top band on phone) with the official logo on a white plate.",
+      "Chart-paper ground; white ruled sheets with 1px hairlines; no floating cards.",
+      "Status in a fixed-width cell at the right end of the row, same place every row.",
+      "Flat colour fields for state: alarm solid, open amber, all-clear pale.",
+      "One face, Atkinson Hyperlegible; mono caps for codes and status words; tabular figures everywhere.",
+      "Phone first: rows reflow instead of scrolling sideways; 44px targets; bottom task bar."
+    ],
+    "rules": [
+      { "name": "The State-Only Colour Rule", "body": "Red, amber and green mean alarm, open and clear, and nothing else. Never use them for decoration, category colour or branding.", "section": "colors" },
+      { "name": "The Alarm-Is-Solid Rule", "body": "A count that needs action is a solid field (white on red, ink on amber); when the same count is zero it turns pale green. The eye finds the solid cells first. The marks strip is the one place green is solid: a test shown to parents is finished.", "section": "colors" },
+      { "name": "The Light-Only Rule", "body": "`color-scheme: light`. There is no dark mode; screens are read in bright classrooms and on projectors.", "section": "colors" },
+      { "name": "The One Face Rule", "body": "Atkinson Hyperlegible Next and Mono only. Hierarchy comes from size, weight and the condensed width, never from a second family.", "section": "typography" },
+      { "name": "The Condensed Code Rule", "body": "Anything that is a code or a status word uses `.code`; running text never does.", "section": "typography" },
+      { "name": "The Ruled-Not-Raised Rule", "body": "Separate things with a hairline or a tone step, never a shadow. The save bar is the single exception.", "section": "elevation" },
+      { "name": "The No-Pill Rule", "body": "Nothing is fully rounded. A cell is a cell.", "section": "shapes" }
+    ],
+    "dos": [
+      "**Do** build lists as `Table` rows with the status in `Td cell=\"status\"`, or as `RowLink`s with a StatusCell on the right.",
+      "**Do** put a FilterBar on every list long enough to need finding things in, with its state in the URL.",
+      "**Do** use `.code` mono caps for status words and codes, and keep them to one or two words.",
+      "**Do** keep every tap target at least 44px tall on phones and check the screen at phone width.",
+      "**Do** use the existing `slate-*` / `blue-*` classes and the shared components; they already carry the palette.",
+      "**Do** keep a cancelled or not-held period visible and struck through rather than removing it.",
+      "**Do** show the official logo on its white plate in the blue band; never recolour or redraw it."
+    ],
+    "donts": [
+      "**Don't** build rows of separate KPI tiles or boxed number cards; use one ruled Stats strip on reports, a headline line on dashboards.",
+      "**Don't** use pill shapes or fully rounded chips; corners stay at 3px or 5px.",
+      "**Don't** use text glyph arrows (→, ›, ») as navigation; use the drawn Chevron.",
+      "**Don't** add shadows; the fixed save bar is the only shadowed element.",
+      "**Don't** make a table scroll sideways on a phone; reflow matrix rows into a `ValueStrip`.",
+      "**Don't** use red, amber or green for anything except state.",
+      "**Don't** add a second typeface or a dark mode.",
+      "**Don't** use Badge as a row's main status; that is StatusCell's job."
+    ]
+  }
+}

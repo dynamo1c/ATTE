@@ -35,7 +35,7 @@ export default async function ParentChildPage(props: PageProps<"/parent/[student
       <div className="no-print mb-2 flex items-center justify-between gap-3">
         {me.children.length > 1 ? (
           <Link href="/parent" className="text-sm text-blue-700 hover:underline">
-            ← All children
+            All children
           </Link>
         ) : (
           <span />

@@ -187,7 +187,7 @@ export function Marker({ session, students, mode }: { session: { id: number; ver
         </div>
       )}
 
-      <div className="mb-4 flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3 sm:flex-row sm:items-end">
+      <div className="mb-4 flex flex-col gap-3 rounded-md border border-slate-300 bg-white p-3 sm:flex-row sm:items-end">
         <div className="flex-1">
           <label htmlFor="rolls" className="mb-1 block text-sm font-medium text-slate-700">
             From the attendance book: type roll numbers
@@ -221,7 +221,7 @@ export function Marker({ session, students, mode }: { session: { id: number; ver
       </div>
       {rollMsg && <p className="-mt-2 mb-3 text-sm text-slate-600">{rollMsg}</p>}
 
-      <p className="mb-2 text-xs text-slate-500">Tap a student to switch Present ↔ Absent. Tap the small L to mark late.</p>
+      <p className="mb-2 text-xs text-slate-500">Tap a student to switch Present / Absent. Tap the small L to mark late.</p>
       <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-8">
         {students.map((s) => {
           const m = marks[s.studentId];
@@ -235,8 +235,8 @@ export function Marker({ session, students, mode }: { session: { id: number; ver
                 className={`flex h-20 w-full flex-col items-center justify-center rounded-lg border-2 px-1 text-center transition-colors ${STYLE[m]}`}
               >
                 <span className="text-xl font-bold tabular-nums leading-none">{s.label}</span>
-                <span className="mt-1 line-clamp-1 w-full text-[11px] leading-tight opacity-80">{s.name}</span>
-                <span className="text-[10px] font-semibold">{SHORT[m]}{s.leave ? ` · ${s.leave}` : ""}</span>
+                <span className="mt-1 line-clamp-1 w-full text-[0.6875rem] leading-tight opacity-80">{s.name}</span>
+                <span className="text-[0.6875rem] font-semibold">{SHORT[m]}{s.leave ? ` · ${s.leave}` : ""}</span>
               </button>
               <button
                 type="button"
@@ -244,7 +244,7 @@ export function Marker({ session, students, mode }: { session: { id: number; ver
                 aria-label={`Mark ${s.name} late`}
                 className="absolute right-0 top-0 grid h-8 w-8 place-items-start justify-items-end p-1"
               >
-                <span className={`rounded px-1 text-[10px] font-bold ${m === "LATE" ? "bg-amber-500 text-white" : "bg-white/70 text-slate-500"}`}>L</span>
+                <span className={`rounded px-1 text-[0.6875rem] font-bold ${m === "LATE" ? "bg-amber-500 text-white" : "bg-white/70 text-slate-500"}`}>L</span>
               </button>
             </li>
           );
@@ -260,7 +260,7 @@ export function Marker({ session, students, mode }: { session: { id: number; ver
         </div>
       )}
 
-      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:left-60">
+      <div className="no-print fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t border-slate-300 bg-white px-4 py-3 shadow-[0_-2px_8px_rgb(22_24_29_/_0.06)] md:bottom-0 md:left-60">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3">
           <span className="text-sm tabular-nums">
             <b className="text-green-800">{counts.PRESENT}</b> present · <b className="text-red-800">{counts.ABSENT}</b> absent · <b className="text-amber-800">{counts.LATE}</b> late

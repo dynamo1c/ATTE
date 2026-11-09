@@ -57,7 +57,7 @@ export default async function CoursePage(props: PageProps<"/courses/[id]">) {
                   <Td>
                     {sc.label} {sc.isFinal && <span className="text-xs text-slate-500">(final)</span>}
                   </Td>
-                  <Td className="text-right tabular-nums">{sc.maxMarks}</Td>
+                  <Td label="Max" className="text-right tabular-nums">{sc.maxMarks}</Td>
                 </tr>
               ))}
             </tbody>

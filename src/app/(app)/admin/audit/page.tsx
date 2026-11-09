@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ReportActions } from "@/components/report-actions";
-import { Card, Empty, Input, NoAccess, PageHeader, Select, Table, Td, Th, buttonClass } from "@/components/ui";
+import { FilterBar, FilterSelect } from "@/components/filters";
+import { Card, Empty, Input, NoAccess, PageHeader, Table, Td, Th } from "@/components/ui";
 import { changedFields } from "@/lib/audit-diff";
 import { canViewAudit } from "@/lib/auth/permissions";
 import { requireStaff } from "@/server/current";
@@ -36,43 +37,22 @@ export default async function AuditPage(props: PageProps<"/admin/audit">) {
   return (
     <>
       <PageHeader
+        section
         title="Audit log"
         subtitle="Every change, sign-in and download: who, when, what was there before and after. Rows can't be edited or deleted from the app."
         actions={<ReportActions excel={`/exports/audit?${params({})}`} print={false} />}
       />
-      <Card
-        actions={
-          <form className="no-print flex flex-wrap items-end gap-2" action="">
-            <Select name="action" defaultValue={f.action ?? ""} className="h-8 w-auto py-1" aria-label="Action">
-              <option value="">Any action</option>
-              {choices.actions.map((a) => (
-                <option key={a}>{a}</option>
-              ))}
-            </Select>
-            <Select name="entity" defaultValue={f.entity ?? ""} className="h-8 w-auto py-1" aria-label="Kind">
-              <option value="">Anything</option>
-              {choices.entities.map((e) => (
-                <option key={e}>{e}</option>
-              ))}
-            </Select>
-            <Input name="id" defaultValue={f.entityId ?? ""} placeholder="Id" className="h-8 w-20 py-1" aria-label="Id" />
-            <Select name="actor" defaultValue={f.actorId === null ? "" : String(f.actorId)} className="h-8 w-auto max-w-48 py-1" aria-label="By">
-              <option value="">Anyone</option>
-              <option value="none">System / parent</option>
-              {staff.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
-            <Input type="date" name="from" defaultValue={f.from ?? ""} className="h-8 w-auto py-1" aria-label="From" />
-            <Input type="date" name="to" defaultValue={f.to ?? ""} className="h-8 w-auto py-1" aria-label="To" />
-            <button className={buttonClass("secondary", "sm")}>Show</button>
-          </form>
-        }
-      >
+      <FilterBar clearHref="/admin/audit" active={Boolean(f.action || f.entity || f.entityId || f.actorId !== null || f.from || f.to)}>
+        <FilterSelect name="action" label="Action" value={f.action ?? ""} options={choices.actions.map((a) => ({ value: a, label: a }))} all="Any action" />
+        <FilterSelect name="entity" label="Kind" value={f.entity ?? ""} options={choices.entities.map((e) => ({ value: e, label: e }))} all="Anything" />
+        <FilterSelect name="actor" label="By" value={f.actorId === null ? "" : String(f.actorId)} options={[{ value: "none", label: "System / parent" }, ...staff.map((s) => ({ value: s.id, label: s.name }))]} all="Anyone" />
+        <Input name="id" defaultValue={f.entityId ?? ""} placeholder="Record id" aria-label="Record id" inputMode="numeric" className="w-full sm:w-28" />
+        <Input type="date" name="from" defaultValue={f.from ?? ""} aria-label="From" className="w-full sm:w-auto" />
+        <Input type="date" name="to" defaultValue={f.to ?? ""} aria-label="To" className="w-full sm:w-auto" />
+      </FilterBar>
+      <Card>
         {shown.length === 0 ? (
-          <Empty>Nothing matches.</Empty>
+          <Empty>No audit entry matches these filters.</Empty>
         ) : (
           <Table>
             <thead>
@@ -118,7 +98,7 @@ export default async function AuditPage(props: PageProps<"/admin/audit">) {
                       {(r.before !== null || r.after !== null) && (
                         <details className="mt-1">
                           <summary className="cursor-pointer text-blue-700">Full record</summary>
-                          <pre className="mt-1 max-h-64 overflow-auto rounded bg-slate-50 p-2 text-[11px]">{JSON.stringify({ before: r.before, after: r.after }, null, 1)}</pre>
+                          <pre className="mt-1 max-h-64 overflow-auto rounded bg-slate-50 p-2 text-xs">{JSON.stringify({ before: r.before, after: r.after }, null, 1)}</pre>
                         </details>
                       )}
                     </Td>
@@ -131,7 +111,7 @@ export default async function AuditPage(props: PageProps<"/admin/audit">) {
         {more && (
           <div className="mt-3 text-right">
             <Link href={`/admin/audit?${params({ before: String(shown[shown.length - 1].id) })}`} className="text-sm text-blue-700 hover:underline">
-              Older →
+              Older entries
             </Link>
           </div>
         )}

@@ -2,10 +2,14 @@ import "server-only";
 import { IS_HOD_SQL, IS_SENIOR_SQL } from "./staff-leave-data";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { canDecideStaffLeave, hodDepartmentIds, isAdmin, overseesCollege, type Actor } from "@/lib/auth/permissions";
+import { canDecideStaffLeave, hodDepartmentIds, isAdmin, type Actor, seesWholeCollege } from "@/lib/auth/permissions";
 import type { IsoDate } from "@/lib/domain/dates";
 
-const idList = (ids: readonly number[]) => sql.join(ids.map((i) => sql`${i}`), sql`, `);
+const idList = (ids: readonly number[]) =>
+  sql.join(
+    ids.map((i) => sql`${i}`),
+    sql`, `,
+  );
 
 export interface Attention {
   label: string;
@@ -53,8 +57,8 @@ export async function attentionFor(a: Actor, termId: number | null): Promise<Att
   if (admin) {
     const {
       rows: [m],
-    } = await db.execute<{ failed: number }>(sql`SELECT count(*)::int AS failed FROM notification WHERE status = 'FAILED' AND created_at > now() - interval '7 days'`);
-    if (m.failed) out.push({ label: "Parent messages failed (last 7 days)", count: m.failed, href: "/messages?status=FAILED" });
+    } = await db.execute<{ failed: number }>(sql`SELECT count(*)::int AS failed FROM notification WHERE status = 'FAILED'`);
+    if (m.failed) out.push({ label: "Parent messages failed", count: m.failed, href: "/messages?status=FAILED" });
   }
 
   const {
@@ -74,17 +78,14 @@ export type DepartmentSummary = {
   students: number;
   /** Present + late of marked attendance this term, as a %; null before any class is marked. */
   attendancePct: number | null;
-  /** Students whose overall attendance this term is below the college minimum. */
-  belowMin: number;
-  notEntered: number;
-  /** Tests with marks being entered, not shown to parents yet. */
+  /** Subjects with a test being entered (not shown to parents yet): the same subjects Marks lists under "Being entered". */
   marksWaiting: number;
   staffOnLeaveToday: number;
   staffLeavePending: number;
 };
 
 /** One row per department for the principal / admin / office overview (whole college). One pass per measure. */
-export async function departmentOverview(termId: number, today: IsoDate, minPct: number): Promise<DepartmentSummary[]> {
+export async function departmentOverview(termId: number, today: IsoDate): Promise<DepartmentSummary[]> {
   const { rows } = await getDb().execute<DepartmentSummary>(sql`
     WITH cls AS MATERIALIZED (SELECT id, department_id FROM class_group WHERE term_id = ${termId}),
     per_student AS MATERIALIZED (
@@ -97,21 +98,16 @@ export async function departmentOverview(termId: number, today: IsoDate, minPct:
       GROUP BY cls.department_id, ar.student_id
     ),
     att AS (
-      SELECT department_id, round(100.0 * sum(present) / NULLIF(sum(total), 0), 1)::float AS pct,
-             count(*) FILTER (WHERE total > 0 AND 100.0 * present / total < ${minPct})::int AS below
+      SELECT department_id, round(100.0 * sum(present) / NULLIF(sum(total), 0), 1)::float AS pct
       FROM per_student GROUP BY department_id
     ),
     students AS (
       SELECT cls.department_id, count(*)::int AS n FROM class_membership m JOIN cls ON cls.id = m.class_group_id JOIN student s ON s.id = m.student_id
       WHERE m.left_on IS NULL AND s.status = 'ACTIVE' GROUP BY cls.department_id
     ),
-    pending AS (
-      SELECT cls.department_id, count(*)::int AS n FROM class_session cs JOIN course_offering o ON o.id = cs.offering_id JOIN cls ON cls.id = o.class_group_id
-      WHERE cs.status = 'SCHEDULED' AND cs.date <= ${today} GROUP BY cls.department_id
-    ),
     marks AS (
-      SELECT cls.department_id, count(*)::int AS n FROM assessment a JOIN course_offering o ON o.id = a.offering_id JOIN cls ON cls.id = o.class_group_id
-      WHERE a.status = 'DRAFT' AND EXISTS (SELECT 1 FROM mark mk WHERE mk.assessment_id = a.id) GROUP BY cls.department_id
+      SELECT cls.department_id, count(DISTINCT o.id)::int AS n FROM assessment a JOIN course_offering o ON o.id = a.offering_id JOIN cls ON cls.id = o.class_group_id
+      WHERE a.status = 'DRAFT' GROUP BY cls.department_id
     ),
     leave AS (
       SELECT s.department_id,
@@ -128,14 +124,13 @@ export async function departmentOverview(termId: number, today: IsoDate, minPct:
     )
     SELECT d.id, d.code, d.name, hod.name AS "hodName", hod.phone AS "hodPhone",
            (SELECT count(*)::int FROM cls WHERE cls.department_id = d.id) AS classes,
-           COALESCE(students.n, 0) AS students, att.pct AS "attendancePct", COALESCE(att.below, 0) AS "belowMin",
-           COALESCE(pending.n, 0) AS "notEntered", COALESCE(marks.n, 0) AS "marksWaiting",
+           COALESCE(students.n, 0) AS students, att.pct AS "attendancePct",
+           COALESCE(marks.n, 0) AS "marksWaiting",
            COALESCE(leave.today, 0) AS "staffOnLeaveToday", COALESCE(leave.waiting, 0) AS "staffLeavePending"
     FROM department d
     LEFT JOIN hod ON hod.department_id = d.id
     LEFT JOIN att ON att.department_id = d.id
     LEFT JOIN students ON students.department_id = d.id
-    LEFT JOIN pending ON pending.department_id = d.id
     LEFT JOIN marks ON marks.department_id = d.id
     LEFT JOIN leave ON leave.department_id = d.id
     WHERE d.active
@@ -146,8 +141,9 @@ export async function departmentOverview(termId: number, today: IsoDate, minPct:
 /** Staff on approved leave today (whole college, or the HOD's departments). */
 export async function staffOnLeaveToday(a: Actor, today: IsoDate) {
   const depts = hodDepartmentIds(a);
-  if (!overseesCollege(a) && !depts.length) return [];
-  const scope = overseesCollege(a) ? sql`true` : sql`s.department_id IN (${idList(depts)})`;
+  // Same people the Staff leave page shows this person (staffLeaveScope): everyone for admin, principal and office.
+  if (!seesWholeCollege(a) && !depts.length) return [];
+  const scope = seesWholeCollege(a) ? sql`true` : sql`s.department_id IN (${idList(depts)})`;
   const { rows } = await getDb().execute<{ name: string; dept: string | null; part: "FULL" | "FN" | "AN"; to_date: string; type: string }>(sql`
     SELECT s.name, d.code AS dept, l.part, to_char(l.to_date, 'YYYY-MM-DD') AS to_date, l.type
     FROM staff_leave l JOIN staff s ON s.id = l.staff_id LEFT JOIN department d ON d.id = s.department_id

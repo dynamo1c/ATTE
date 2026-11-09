@@ -19,7 +19,7 @@ export async function StudentMessagesCard({ studentId, regNo }: { studentId: num
       className="mt-6"
       actions={
         <Link href={`/messages?q=${regNo}`} className="text-sm text-blue-700 hover:underline">
-          All →
+          All messages
         </Link>
       }
     >

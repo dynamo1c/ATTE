@@ -2,8 +2,8 @@ import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { ActionForm, Field, SubmitButton } from "@/components/action-form";
 import { Badge, Card, Empty, Input, PageHeader, Select, Table, Td, Textarea, Th } from "@/components/ui";
-import { canDecideStaffLeave, hodDepartmentIds, leaveDecidedBy, staffLeaveScope } from "@/lib/auth/permissions";
-import { formatDateShort, todayIn } from "@/lib/domain/dates";
+import { canDecideStaffLeave, hodDepartmentIds, isAdmin, isPrincipal, leaveDecidedBy, staffLeaveScope } from "@/lib/auth/permissions";
+import { addDays, formatDateLong, formatDateShort, isoWeekday, todayIn, type IsoDate } from "@/lib/domain/dates";
 import { canCancelStaffLeave, DAY_PART, formatLeaveDates, leaveDayCount, STAFF_LEAVE_TYPE, type DayPart, type StaffLeaveStatus, type StaffLeaveType } from "@/lib/domain/staff-leave";
 import { requireStaff } from "@/server/current";
 import { classesDuringLeaves, getApplicant, type MissedClass, IS_HOD_SQL, IS_SENIOR_SQL } from "@/server/staff-leave-data";
@@ -47,7 +47,10 @@ export default async function StaffLeavePage() {
     scope === "ALL"
       ? sql`true`
       : scope === "DEPARTMENTS"
-        ? sql`(s.department_id IN (${sql.join(depts.map((d) => sql`${d}`), sql`, `)}) OR l.staff_id = ${me.id})`
+        ? sql`(s.department_id IN (${sql.join(
+            depts.map((d) => sql`${d}`),
+            sql`, `,
+          )}) OR l.staff_id = ${me.id})`
         : sql`l.staff_id = ${me.id}`;
   const { rows } = await getDb().execute<LeaveRow>(sql`
     SELECT l.id, l.staff_id AS "staffId", s.name, s.designation, d.code AS dept, s.department_id AS "departmentId",
@@ -62,6 +65,9 @@ export default async function StaffLeavePage() {
     ORDER BY l.from_date DESC, l.id DESC
     LIMIT 400`);
 
+  // The principal only needs to know who is away on which day: no forms, no approvals.
+  if (isPrincipal(me.actor) && !isAdmin(me.actor)) return <WhoIsAway rows={rows.filter((r) => r.status === "APPROVED")} today={today} />;
+
   const mine = rows.filter((r) => r.staffId === me.id);
   const others = rows.filter((r) => r.staffId !== me.id);
   const toDecide = others.filter((r) => r.status === "PENDING" && canDecideStaffLeave(me.actor, r)).sort((a, b) => (a.fromDate < b.fromDate ? -1 : 1));
@@ -73,13 +79,10 @@ export default async function StaffLeavePage() {
 
   return (
     <>
-      <PageHeader
-        title={scope === "OWN" ? "My leave" : "Staff leave"}
-        subtitle={scope === "OWN" ? `Apply for your own leave. ${decider}` : "Your own leave, and leave of the staff you look after."}
-      />
+      <PageHeader title={scope === "OWN" ? "My leave" : "Staff leave"} subtitle={scope === "OWN" ? `Apply for your own leave. ${decider}` : "Your own leave, and leave of the staff you look after."} />
 
       {toDecide.length > 0 && (
-        <Card title={`Waiting for your decision (${toDecide.length})`} className="mb-6">
+        <Card title={`Waiting for your decision · ${toDecide.length}`} className="mb-6">
           <ul className="divide-y divide-slate-100">
             {toDecide.map((r) => (
               <li key={r.id} className="py-3 first:pt-0 last:pb-0">
@@ -94,7 +97,7 @@ export default async function StaffLeavePage() {
                   <ActionForm action={decideStaffLeave} className="flex flex-wrap items-start gap-2">
                     <input type="hidden" name="id" value={r.id} />
                     <input type="hidden" name="decision" value="REJECTED" />
-                    <Input name="note" aria-label="Reason for rejecting" placeholder="Reason (needed to reject)" className="h-8 w-56 py-1" />
+                    <Input name="note" aria-label="Reason for rejecting" placeholder="Reason (needed to reject)" className="w-full sm:w-56" />
                     <SubmitButton size="sm" variant="danger">
                       Reject
                     </SubmitButton>
@@ -251,6 +254,45 @@ export default async function StaffLeavePage() {
   );
 }
 
+/** The next two weeks, one line per working day: who is on approved leave. */
+function WhoIsAway({ rows, today }: { rows: LeaveRow[]; today: IsoDate }) {
+  const dates = Array.from({ length: 15 }, (_, i) => addDays(today, i)).filter((d) => isoWeekday(d) !== 7);
+  return (
+    <>
+      <PageHeader section title="Who is away" subtitle="Staff on approved leave over the next two weeks. Leave is decided by the HOD (teachers) or recorded directly (senior staff)." />
+      <Card flush>
+        <ol>
+          {dates.map((d) => {
+            const away = rows.filter((r) => r.fromDate <= d && r.toDate >= d);
+            return (
+              <li key={d} className="grid gap-x-4 gap-y-1 border-b border-slate-200 px-4 py-3 last:border-b-0 sm:grid-cols-[11rem_1fr]">
+                <p className={d === today ? "font-semibold text-blue-800" : "font-medium text-slate-900"}>
+                  {d === today ? "Today" : formatDateLong(d).split(",")[0]}
+                  <span className="ml-2 text-sm font-normal text-slate-600 tabular-nums">{formatDateShort(d)}</span>
+                </p>
+                {away.length === 0 ? (
+                  <p className="text-slate-500">Everyone in</p>
+                ) : (
+                  <ul className="flex flex-wrap gap-x-5 gap-y-1">
+                    {away.map((r) => (
+                      <li key={r.id}>
+                        <span className="font-medium text-slate-900">{r.name}</span>{" "}
+                        <span className="text-sm text-slate-600">
+                          {[r.dept ?? "No department", r.isHod ? "HOD" : null, STAFF_LEAVE_TYPE[r.type], r.part !== "FULL" ? DAY_PART[r.part] : null].filter(Boolean).join(" · ")}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </Card>
+    </>
+  );
+}
+
 const days = (r: LeaveRow) => {
   const n = leaveDayCount(r);
   return `${n} day${n === 1 ? "" : "s"}`;
@@ -271,10 +313,7 @@ function LeaveSummary({ r }: { r: LeaveRow }) {
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <div>
         <p className="font-medium text-slate-900">
-          {r.name}{" "}
-          <span className="text-xs font-normal text-slate-500">
-            {[r.designation, r.dept, r.isHod ? "HOD" : null].filter(Boolean).join(" · ")}
-          </span>
+          {r.name} <span className="text-xs font-normal text-slate-500">{[r.designation, r.dept, r.isHod ? "HOD" : null].filter(Boolean).join(" · ")}</span>
         </p>
         <p className="text-sm text-slate-700">
           {STAFF_LEAVE_TYPE[r.type]} · {formatLeaveDates(r, formatDateShort)} ({days(r)})

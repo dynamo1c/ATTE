@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import Link from "next/link";
 import { getDb } from "@/db/client";
 import { Pct, StandingBadge } from "@/components/attendance";
-import { Badge, Card, Empty, Table, Td, Th } from "@/components/ui";
+import { Badge, Card, Empty, StatusCell, Table, Td, Th } from "@/components/ui";
 import { classesCanMiss, classesToReach, emptyTally, tallyStanding } from "@/lib/domain/attendance";
 import { formatDateShort } from "@/lib/domain/dates";
 import { getClassAttendance, getLeavePolicy } from "@/server/attendance-report";
@@ -42,7 +42,7 @@ export async function StudentAttendanceCard({ studentId, classId, forParent = fa
       actions={
         !forParent && (
         <Link href={`/classes/${classId}/attendance`} className="text-sm text-blue-700 hover:underline">
-          Whole class →
+          Whole class
         </Link>
         )
       }
@@ -95,9 +95,14 @@ export async function StudentAttendanceCard({ studentId, classId, forParent = fa
                     <span title={sub.name}>{sub.shortName}</span>
                     <div className="text-xs text-slate-500">{sub.code}</div>
                   </Td>
-                  <Td className="text-right">{sub.hasTheory && o ? <Pct tally={o.theory} standing={tallyStanding(o.theory, minPct, warnPct)} /> : <span className="text-slate-300">—</span>}</Td>
-                  <Td className="text-right">{sub.hasPractical && o ? <Pct tally={o.practical} standing={tallyStanding(o.practical, minPct, warnPct)} /> : <span className="text-slate-300">—</span>}</Td>
-                  <Td className="text-right">
+                  <Td label="Theory" cell={sub.hasTheory && o ? undefined : "hide"} className="text-right">{sub.hasTheory && o ? <Pct tally={o.theory} standing={tallyStanding(o.theory, minPct, warnPct)} /> : <span className="text-slate-400">—</span>}</Td>
+                  <Td label="Lab" cell={sub.hasPractical && o ? undefined : "hide"} className="text-right">{sub.hasPractical && o ? <Pct tally={o.practical} standing={tallyStanding(o.practical, minPct, warnPct)} /> : <span className="text-slate-400">—</span>}</Td>
+                  <Td cell="status" className="text-right font-semibold">
+                    {total.counted > 0 && (
+                      <StatusCell tone={st === "SHORTAGE" ? "red" : st === "AT_RISK" ? "amber" : "green"} solid={st === "SHORTAGE"} className="mb-1 md:hidden">
+                        {st === "SHORTAGE" ? "Short" : st === "AT_RISK" ? "At risk" : "OK"}
+                      </StatusCell>
+                    )}
                     <Pct tally={total} standing={st} />
                   </Td>
                   <Td className="text-sm">
@@ -120,17 +125,22 @@ export async function StudentAttendanceCard({ studentId, classId, forParent = fa
       {recent.rows.length === 0 ? (
         <p className="text-sm text-slate-500">None.</p>
       ) : (
-        <ul className="flex flex-wrap gap-2">
+        <ul className="-mx-4 border-t border-slate-200">
           {recent.rows.map((r, i) => (
-            <li key={i} className="rounded border border-slate-200 px-2 py-1 text-xs">
-              <span className="text-slate-500">{formatDateShort(r.date)}</span> {r.subject}
-              {r.component === "PRACTICAL" && " lab"}{" "}
+            <li key={i} className="flex min-h-11 items-center gap-3 border-b border-slate-200 px-4 py-1.5 text-sm last:border-b-0">
+              <span className="w-24 shrink-0 tabular-nums text-slate-600">{formatDateShort(r.date)}</span>
+              <span className="flex-1 font-medium text-slate-900">
+                {r.subject}
+                {r.component === "PRACTICAL" && " lab"}
+              </span>
               {r.status === "LATE" ? (
-                <Badge tone="amber">Late</Badge>
+                <StatusCell tone="amber">Late</StatusCell>
               ) : r.leave ? (
-                <Badge tone={policy[r.leave] === "PRESENT" ? "green" : "blue"}>{LEAVE_LABEL[r.leave]}</Badge>
+                <StatusCell tone={policy[r.leave] === "PRESENT" ? "green" : "blue"}>{LEAVE_LABEL[r.leave]}</StatusCell>
               ) : (
-                <Badge tone="red">Absent</Badge>
+                <StatusCell tone="red" solid>
+                  Absent
+                </StatusCell>
               )}
             </li>
           ))}

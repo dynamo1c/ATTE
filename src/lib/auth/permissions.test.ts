@@ -20,7 +20,9 @@ import {
   canViewClass,
   canViewCompliance,
   canViewMessages,
+  canViewMarksAndLeave,
   navFor,
+  bottomNavFor,
   canViewAudit,
   canImport,
   canPublishUpdates,
@@ -77,7 +79,7 @@ describe("permissions", () => {
       { staffId: 52, departmentId: 2, isHod: true, senior: true },
     ]) expect(canDecideStaffLeave(p, applicant)).toBe(false);
     expect(labels(p)).not.toContain("Updates");
-    expect(labels(p)).toContain("Staff leave");
+    expect(labels(p)).toContain("Who is away");
   });
 
   it("office keeps the calendar, updates and student records, never attendance or marks", () => {
@@ -227,13 +229,13 @@ describe("permissions", () => {
   });
 
   it("parent messages: who sees, sends notices, and manages the queue", () => {
-    expect([admin, principal, hodCs, classTeacher, faculty].map(canViewMessages)).toEqual([true, true, true, true, false]);
+    expect([admin, principal, hodCs, classTeacher, faculty].map(canViewMessages)).toEqual([true, false, true, true, false]);
     expect([admin, principal, hodCs, classTeacher, faculty].map(canPublishUpdates)).toEqual([true, false, true, false, false]);
     expect([admin, principal, hodCs].map(canManageOutbox)).toEqual([true, false, false]);
   });
 
-  it("audit log: admin and principal only", () => {
-    expect([admin, principal, hodCs, classTeacher, faculty].map(canViewAudit)).toEqual([true, true, false, false, false]);
+  it("audit log: admin only", () => {
+    expect([admin, principal, hodCs, classTeacher, faculty].map(canViewAudit)).toEqual([true, false, false, false, false]);
     expect([admin, principal, hodCs, classTeacher, faculty].map(canImport)).toEqual([true, false, false, false, false]);
     expect(navFor(hodCs).map((n) => n.label)).not.toContain("Audit log");
   });
@@ -250,11 +252,32 @@ describe("permissions", () => {
     expect(canEnterMarks({ ...principal, staffId: 7 }, part)).toBe(false);
   });
 
-  it("only HOD, principal and admin see who has not entered attendance", () => {
-    expect(canViewCompliance(admin)).toBe(true);
-    expect(canViewCompliance(principal)).toBe(true);
+  it("principal has no marks screens, student leave, messages or audit log", () => {
+    for (const l of ["Marks", "Leave & OD", "Messages", "Audit log"]) expect(labels(principal)).not.toContain(l);
+    expect(labels(principal)).toContain("Who is away");
+    expect([admin, principal, office, hodCs, classTeacher, faculty].map(canViewMarksAndLeave)).toEqual([true, false, true, true, true, true]);
+  });
+
+  it("only the HOD sees who has not entered attendance (not principal, office or admin)", () => {
+    expect(canViewCompliance(admin)).toBe(false);
+    expect(canViewCompliance(principal)).toBe(false);
     expect(canViewCompliance(hodCs)).toBe(true);
     expect(canViewCompliance(classTeacher)).toBe(false);
     expect(canViewCompliance(faculty)).toBe(false);
+  });
+});
+
+describe("phone bottom bar", () => {
+  const bottom = (a: Actor) => bottomNavFor(a, navFor(a)).map((n) => n.label);
+  it("shows Dashboard plus each role's three main tasks, only ones in the menu", () => {
+    expect(bottom(faculty)).toEqual(["Dashboard", "Attendance", "Marks", "My leave"]);
+    expect(bottom(classTeacher)).toEqual(["Dashboard", "Attendance", "My class", "Marks"]);
+    expect(bottom(hodCs)).toEqual(["Dashboard", "Attendance", "Leave & OD", "Marks"]);
+    expect(bottom(principal)).toEqual(["Dashboard", "Reports", "Who is away", "Students"]);
+    expect(bottom(office)).toEqual(["Dashboard", "Leave & OD", "Students", "Updates"]);
+    for (const a of [admin, principal, hodCs, classTeacher, faculty, office]) {
+      const menu = navFor(a).map((n) => n.href);
+      expect(bottomNavFor(a, navFor(a)).every((n) => menu.includes(n.href))).toBe(true);
+    }
   });
 });

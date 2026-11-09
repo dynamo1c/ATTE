@@ -16,7 +16,7 @@ export function Pct({ tally, standing, compact = false }: { tally: Tally; standi
     <span title={detail} className={`inline-block rounded px-1 tabular-nums ${TEXT[standing]}`}>
       {formatPercent(percent(tally))}
       {!compact && tally.counted > 0 && (
-        <span className="block text-[11px] font-normal text-slate-500">
+        <span className="block text-xs font-normal text-slate-500 max-md:ml-1 max-md:inline">
           {tally.attended}/{tally.counted}
         </span>
       )}

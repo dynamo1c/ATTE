@@ -11,7 +11,7 @@ import { formatIndianMobile } from "@/lib/domain/phone";
 import { requireStaff } from "@/server/current";
 import { getCurrentTerm, parseId } from "@/server/queries";
 import { canManageStudent, canViewStudent, getStudent } from "@/server/student-data";
-import { canViewMessages } from "@/lib/auth/permissions";
+import { canViewMarksAndLeave, canViewMessages } from "@/lib/auth/permissions";
 import { StudentMessagesCard } from "./messages-card";
 import { addContact, changeBatch, removeContact, updateContact, updateStudentProfile } from "../actions";
 
@@ -61,7 +61,7 @@ export default async function StudentPage(props: PageProps<"/students/[id]">) {
       </div>
 
       {m && <StudentAttendanceCard studentId={s.id} classId={m.classGroupId} />}
-      {m && <StudentMarksCard studentId={s.id} classId={m.classGroupId} />}
+      {m && canViewMarksAndLeave(me.actor) && <StudentMarksCard studentId={s.id} classId={m.classGroupId} />}
 
       <div className="grid gap-6 xl:grid-cols-2">
         <Card title="Parent / guardian numbers" className="xl:row-span-2">

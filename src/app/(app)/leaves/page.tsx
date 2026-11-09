@@ -2,8 +2,9 @@ import Link from "next/link";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { ActionForm, Field, SubmitButton } from "@/components/action-form";
-import { Badge, Card, Empty, Input, NoAccess, PageHeader, Select, Table, Td, Textarea, Th } from "@/components/ui";
-import { canApproveForClass, canRecordLeave, classTeacherClassIds, seesWholeCollege, visibleDepartmentIds } from "@/lib/auth/permissions";
+import { FilterBar, FilterSearch, FilterSelect } from "@/components/filters";
+import { Badge, Card, Empty, Input, NoAccess, PageHeader, Select, StatusCell, Table, Tabs, Td, Textarea, Th } from "@/components/ui";
+import { canApproveForClass, canViewMarksAndLeave, canRecordLeave, classTeacherClassIds, seesWholeCollege, visibleDepartmentIds } from "@/lib/auth/permissions";
 import { formatDateShort, todayIn } from "@/lib/domain/dates";
 import { getLeavePolicy } from "@/server/attendance-report";
 import { requireStaff } from "@/server/current";
@@ -12,15 +13,32 @@ import { createLeave, decideLeave, withdrawLeave } from "./actions";
 
 export const metadata = { title: "Leave & OD · MEI Attendance" };
 
-const TYPE = { MEDICAL: "Medical", ON_DUTY: "On duty (OD)", PERSONAL: "Personal", OTHER: "Other" } as const;
-const COUNTS = { PRESENT: "Present", EXCUSED: "Excused", ABSENT: "Absent" } as const;
-const COUNTS_HINT = { PRESENT: "counts as attended", EXCUSED: "left out of the %", ABSENT: "stays absent, reason shown" } as const;
-const COUNTS_TONE = { PRESENT: "green", EXCUSED: "blue", ABSENT: "slate" } as const;
+const TYPE = {
+  MEDICAL: "Medical",
+  ON_DUTY: "On duty (OD)",
+  PERSONAL: "Personal",
+  OTHER: "Other",
+} as const;
+const COUNTS = {
+  PRESENT: "Present",
+  EXCUSED: "Excused",
+  ABSENT: "Absent",
+} as const;
+const COUNTS_HINT = {
+  PRESENT: "counts as attended",
+  EXCUSED: "left out of the %",
+  ABSENT: "stays absent, reason shown",
+} as const;
+const COUNTS_TONE = {
+  PRESENT: "green",
+  EXCUSED: "blue",
+  ABSENT: "slate",
+} as const;
 
 /** Present / Excused / Absent picker; `suggested` comes from the leave rules in Settings for the type. */
 function CountsAsSelect({ id, suggested }: { id: string; suggested?: keyof typeof COUNTS }) {
   return (
-    <Select id={id} name="countsAs" defaultValue={suggested ?? ""} aria-label="Counts as" className="h-8 w-auto py-1">
+    <Select id={id} name="countsAs" defaultValue={suggested ?? ""} aria-label="Counts as" className="w-full sm:w-auto">
       {!suggested && (
         <option value="" disabled>
           Counts as…
@@ -37,10 +55,14 @@ function CountsAsSelect({ id, suggested }: { id: string; suggested?: keyof typeo
 
 export default async function LeavesPage(props: PageProps<"/leaves">) {
   const me = await requireStaff();
+  if (!canViewMarksAndLeave(me.actor)) return <NoAccess what="student leave and on-duty" />;
   const term = await getCurrentTerm();
   if (!term) return <NoAccess what="leave notices (no term set up)" />;
   const sp = await props.searchParams;
   const show = sp.show === "all" ? "all" : "pending";
+  const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).trim().slice(0, 60) : "");
+  const q = str("q");
+  const classParam = str("class");
 
   const all = await listClasses(term.id);
   const depts = visibleDepartmentIds(me.actor);
@@ -76,61 +98,94 @@ export default async function LeavesPage(props: PageProps<"/leaves">) {
     JOIN class_membership m ON m.student_id = s.id AND m.term_id = ${term.id}
     JOIN staff cb ON cb.id = ln.created_by
     LEFT JOIN staff ab ON ab.id = ln.approved_by
-    WHERE m.class_group_id IN (${sql.join(classes.map((c) => sql`${c.id}`), sql`, `)})
+    WHERE m.class_group_id IN (${sql.join(
+      classes.map((c) => sql`${c.id}`),
+      sql`, `,
+    )})
       ${show === "pending" ? sql`AND ln.status = 'PENDING'` : sql``}
+      ${classById.has(Number(classParam)) ? sql`AND m.class_group_id = ${Number(classParam)}` : sql``}
+      ${q ? sql`AND (s.reg_no ILIKE ${`%${q.replace(/\s+/g, "")}%`} OR s.name ILIKE ${`%${q}%`})` : sql``}
     ORDER BY (ln.status = 'PENDING') DESC, ln.from_date DESC
     LIMIT 300`);
 
+  const recordCard = canRecord && (
+    <Card title="Record a notice" className="my-5 max-w-4xl">
+      <ActionForm action={createLeave} resetOnSuccess className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-4">
+          <Field label="Register number" name="regNo">
+            <Input id="regNo" name="regNo" placeholder="204CS25012" className="font-mono uppercase" autoComplete="off" />
+          </Field>
+          <Field label="Type" name="type">
+            <Select id="type" name="type">
+              {Object.entries(TYPE).map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="From" name="fromDate">
+            <Input id="fromDate" name="fromDate" type="date" defaultValue={todayIn()} />
+          </Field>
+          <Field label="To" name="toDate">
+            <Input id="toDate" name="toDate" type="date" defaultValue={todayIn()} />
+          </Field>
+        </div>
+        <Field label="Reason" name="reason">
+          <Textarea id="reason" name="reason" rows={2} placeholder="Inter-polytechnic sports meet / fever, certificate submitted" />
+        </Field>
+        {approvesSome && (
+          <Field label="As HOD you approve it now: the classes count as" name="countsAs" hint="On duty is usually present, medical excused, personal absent.">
+            <CountsAsSelect id="countsAs" />
+          </Field>
+        )}
+        <SubmitButton>{approvesSome ? "Record and approve" : "Record (goes to the HOD)"}</SubmitButton>
+      </ActionForm>
+    </Card>
+  );
+
   return (
     <>
-      <PageHeader title="Leave & on-duty" subtitle="Notices can be recorded after the day (up to 30 days back). The HOD approves each one and decides how those classes count: present (e.g. a college event), excused (left out of the %) or absent with the reason shown." />
+      <PageHeader
+        section
+        title="Leave & on-duty"
+        subtitle="Record a notice up to 30 days after the day. The HOD approves it and decides how its classes count: present, excused (left out of the %) or absent with the reason shown."
+      />
 
-      {canRecord && (
-        <Card title="Record a notice" className="mb-6 max-w-4xl">
-          <ActionForm action={createLeave} resetOnSuccess className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-4">
-              <Field label="Register number" name="regNo">
-                <Input id="regNo" name="regNo" placeholder="204CS25012" className="font-mono uppercase" autoComplete="off" />
-              </Field>
-              <Field label="Type" name="type">
-                <Select id="type" name="type">
-                  {Object.entries(TYPE).map(([v, l]) => (
-                    <option key={v} value={v}>
-                      {l}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="From" name="fromDate">
-                <Input id="fromDate" name="fromDate" type="date" defaultValue={todayIn()} />
-              </Field>
-              <Field label="To" name="toDate">
-                <Input id="toDate" name="toDate" type="date" defaultValue={todayIn()} />
-              </Field>
-            </div>
-            <Field label="Reason" name="reason">
-              <Textarea id="reason" name="reason" rows={2} placeholder="Inter-polytechnic sports meet / fever, certificate submitted" />
-            </Field>
-            {approvesSome && (
-              <Field label="As HOD you approve it now: the classes count as" name="countsAs" hint="On duty is usually present, medical excused, personal absent.">
-                <CountsAsSelect id="countsAs" />
-              </Field>
-            )}
-            <SubmitButton>{approvesSome ? "Record and approve" : "Record (goes to the HOD)"}</SubmitButton>
-          </ActionForm>
-        </Card>
-      )}
-
-      <Card
-        title={show === "pending" ? "Waiting for approval" : "All notices this term"}
-        actions={
-          <Link href={show === "pending" ? "/leaves?show=all" : "/leaves"} className="text-sm text-blue-700 hover:underline">
-            {show === "pending" ? "Show all" : "Show pending only"}
-          </Link>
-        }
-      >
+      {!approvesSome && recordCard}
+      <Tabs
+        items={[
+          {
+            href: "/leaves",
+            label: "Waiting for approval",
+            active: show === "pending",
+          },
+          {
+            href: "/leaves?show=all",
+            label: "All this term",
+            active: show === "all",
+          },
+        ]}
+      />
+      <FilterBar clearHref={show === "all" ? "/leaves?show=all" : "/leaves"} active={Boolean(q || classParam)}>
+        {show === "all" && <input type="hidden" name="show" value="all" />}
+        <FilterSearch value={q} placeholder="Register no. or name" />
+        {classes.length > 1 && (
+          <FilterSelect
+            name="class"
+            label="Class"
+            value={classById.has(Number(classParam)) ? classParam : ""}
+            options={classes.map((c) => ({
+              value: c.id,
+              label: `${c.departmentCode} Sem ${c.semester}`,
+            }))}
+            all="All classes"
+          />
+        )}
+      </FilterBar>
+      <Card>
         {rows.length === 0 ? (
-          <Empty>{show === "pending" ? "Nothing waiting." : "No notices yet."}</Empty>
+          <Empty>{q || classParam ? "No notice matches these filters." : show === "pending" ? "No notice is waiting for approval." : "No notices this term yet."}</Empty>
         ) : (
           <Table>
             <thead>
@@ -155,9 +210,11 @@ export default async function LeavesPage(props: PageProps<"/leaves">) {
                       <Link href={`/students/${r.student_id}`} className="text-blue-700 hover:underline">
                         {r.name}
                       </Link>
-                      <div className="font-mono text-xs text-slate-500">{r.reg_no}</div>
+                      <div className="text-sm text-slate-600">
+                        {r.reg_no} · {c.departmentCode} Sem {c.semester}
+                      </div>
                     </Td>
-                    <Td>
+                    <Td cell="hide">
                       {c.departmentCode} Sem {c.semester}
                     </Td>
                     <Td>{TYPE[r.type]}</Td>
@@ -167,7 +224,15 @@ export default async function LeavesPage(props: PageProps<"/leaves">) {
                     </Td>
                     <Td className="max-w-64 text-slate-600">{r.reason}</Td>
                     <Td>
-                      {r.status === "PENDING" ? <Badge tone="amber">Pending</Badge> : r.status === "APPROVED" ? <Badge tone="green">Approved</Badge> : <Badge tone="red">Rejected</Badge>}
+                      {r.status === "PENDING" ? (
+                        <StatusCell tone="amber">Waiting</StatusCell>
+                      ) : r.status === "APPROVED" ? (
+                        <StatusCell tone="green" solid>
+                          Approved
+                        </StatusCell>
+                      ) : (
+                        <StatusCell tone="red">Rejected</StatusCell>
+                      )}
                       {r.status === "APPROVED" && r.counts_as && (
                         <div className="mt-1">
                           <Badge tone={COUNTS_TONE[r.counts_as]}>Counts as {COUNTS[r.counts_as].toLowerCase()}</Badge>
@@ -180,11 +245,11 @@ export default async function LeavesPage(props: PageProps<"/leaves">) {
                       <div className="flex flex-wrap gap-1">
                         {approver && r.status === "PENDING" && (
                           <>
-                            <ActionForm action={decideLeave} className="flex flex-wrap items-start gap-1">
+                            <ActionForm action={decideLeave} className="flex w-full flex-wrap items-start gap-2 sm:w-auto">
                               <input type="hidden" name="id" value={r.id} />
                               <input type="hidden" name="decision" value="APPROVED" />
                               <CountsAsSelect id={`countsAs-${r.id}`} suggested={policy[r.type]} />
-                              <Input name="note" aria-label="Note (optional)" placeholder="Note (optional)" maxLength={200} className="h-8 w-36 py-1" />
+                              <Input name="note" aria-label="Note (optional)" placeholder="Note (optional)" maxLength={200} className="w-full sm:w-40" />
                               <SubmitButton size="sm">Approve</SubmitButton>
                             </ActionForm>
                             <ActionForm action={decideLeave} confirm="Reject this notice?">
@@ -213,6 +278,7 @@ export default async function LeavesPage(props: PageProps<"/leaves">) {
           </Table>
         )}
       </Card>
+      {approvesSome && recordCard}
     </>
   );
 }

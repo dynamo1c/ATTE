@@ -1,4 +1,5 @@
 import "server-only";
+import { STARTED } from "./attendance-core";
 /**
  * Report queries shared by the report screens and their Excel downloads, so a download always
  * matches what the screen shows (same filters, same permission scope).
@@ -100,7 +101,7 @@ export async function loadUnentered(actor: Actor, classes: readonly ClassRow[]) 
     LEFT JOIN teaching_assignment ta ON ta.offering_id = cs.offering_id AND ta.component = cs.component AND ta.batch_scope IN ('ALL', cs.batch_scope)
     LEFT JOIN staff st ON st.id = ta.staff_id
     LEFT JOIN department sd ON sd.id = st.department_id
-    WHERE cs.status = 'SCHEDULED' AND cs.date <= ${today}::date
+    WHERE cs.status = 'SCHEDULED' AND cs.date <= ${today}::date AND ${STARTED}
       AND cg.id IN (${sql.join(classes.map((c) => sql`${c.id}`), sql`, `)})
     ORDER BY cs.date, cs.start_period
     LIMIT ${UNENTERED_LIMIT}`);

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { EntryCell, ResultCell, lowCie, shortLabel } from "@/components/marks";
-import { Card, Empty, Table, Td, Th } from "@/components/ui";
+import { formatMark } from "@/lib/domain/marks";
+import { Card, Empty, Table, Td, Th, ValueStrip } from "@/components/ui";
 import { getClassMarks } from "@/server/marks-data";
 import { getSettings } from "@/server/queries";
 
@@ -21,6 +22,7 @@ export async function StudentMarksCard({ studentId, classId, forParent = false }
           <thead>
             <tr>
               <Th>Subject</Th>
+              <Th className="md:hidden" />
               {codes.map(([code, label]) => (
                 <Th key={code} className="text-right">
                   <span title={label}>{shortLabel(code, label)}</span>
@@ -47,8 +49,19 @@ export async function StudentMarksCard({ studentId, classId, forParent = false }
                       </Link>
                     )}
                   </Td>
+                  <Td className="md:hidden">
+                    <ValueStrip
+                      items={codes
+                        .filter(([code]) => status.has(code))
+                        .map(([code, label]) => {
+                          const e = marks.get(code);
+                          const draft = marks.has(code) && status.get(code) !== "PUBLISHED";
+                          return { key: code, code: shortLabel(code, label), title: label, value: e ? (e.flag ?? formatMark(e.value)) + (draft ? "°" : "") : "—", tone: e?.flag ? "red" : draft ? "amber" : e ? undefined : "muted" };
+                        })}
+                    />
+                  </Td>
                   {codes.map(([code]) => (
-                    <Td key={code} className="text-right">
+                    <Td key={code} cell="hide" className="text-right">
                       {status.has(code) ? (
                         <>
                           <EntryCell entry={marks.get(code)} />
@@ -59,11 +72,11 @@ export async function StudentMarksCard({ studentId, classId, forParent = false }
                       )}
                     </Td>
                   ))}
-                  <Td className="text-right">
+                  <Td label="CIE" className="text-right">
                     <ResultCell value={result.cie.scaled} soFar={result.cie.scaledSoFar} outOf={result.cieOutOf} low={lowCie(result, settings.lowMarksPct)} />
                   </Td>
-                  <Td className="text-right">{see && result.seeOutOf !== null ? <EntryCell entry={marks.get(see.code)} /> : <span className="text-xs text-slate-400">no final</span>}</Td>
-                  <Td className="text-right">
+                  <Td label="Final exam" className="text-right">{see && result.seeOutOf !== null ? <EntryCell entry={marks.get(see.code)} /> : <span className="text-xs text-slate-400">no final</span>}</Td>
+                  <Td cell="status" className="text-right font-semibold">
                     <ResultCell value={result.total} outOf={result.outOf} />
                     <span className="text-xs text-slate-400">/{result.outOf}</span>
                   </Td>

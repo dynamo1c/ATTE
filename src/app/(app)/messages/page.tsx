@@ -4,7 +4,8 @@ import { getDb } from "@/db/client";
 import { ActionForm, Field, SubmitButton } from "@/components/action-form";
 import { MessagePreview, MessageStatus } from "@/components/messages";
 import { ExcelLink } from "@/components/report-actions";
-import { Card, Empty, Input, NoAccess, PageHeader, Select, Stat, Table, Td, Th, buttonClass } from "@/components/ui";
+import { FilterBar, FilterSearch, FilterSelect } from "@/components/filters";
+import { Card, Empty, Input, NoAccess, PageHeader, Stat, Stats, Table, Td, Th } from "@/components/ui";
 import { canManageOutbox, canPublishUpdates, canViewMessages, classTeacherClassIds, seesWholeCollege, visibleDepartmentIds } from "@/lib/auth/permissions";
 import { formatIndianMobile } from "@/lib/domain/phone";
 import { TRIGGER_LABEL, type Trigger } from "@/lib/notify/rules";
@@ -123,15 +124,15 @@ export default async function MessagesPage(props: PageProps<"/messages">) {
         }
       />
 
-      <dl className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Stats className="mb-5">
         <Stat label="Waiting to send" value={stats.queued} hint="Sent every 15 minutes, 8 am – 9 pm" />
         <Stat label="Sent in the last 7 days" value={stats.sent_week.toLocaleString("en-IN")} hint={usage} />
         <Stat label="Failed" value={stats.failed} hint={stats.failed ? <Link href={link({ status: "FAILED" })} className="text-blue-700 hover:underline">Show them</Link> : undefined} />
         <Stat label="Students with no consented number" value={stats.no_consent} hint="Their parents get nothing" />
-      </dl>
+      </Stats>
 
       {manage && (
-        <details className="mb-6 rounded-lg border border-slate-200 bg-white">
+        <details className="mb-6 rounded-md border border-slate-300 bg-white">
           <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-900">Send a test WhatsApp (setup check)</summary>
           <div className="border-t border-slate-200 p-4">
             <ActionForm action={sendTestMessage} className="flex flex-wrap items-end gap-3">
@@ -149,33 +150,14 @@ export default async function MessagesPage(props: PageProps<"/messages">) {
         </p>
       )}
 
-      <Card
-        title="Messages"
-        actions={
-          <form className="no-print flex flex-wrap items-end gap-2" action="">
-            <Input name="q" defaultValue={q} placeholder="Reg. no, name or phone" className="h-8 w-44 py-1" aria-label="Search" />
-            <Select name="status" defaultValue={status ?? ""} className="h-8 w-auto py-1" aria-label="Status">
-              <option value="">Any status</option>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s.toLowerCase()}
-                </option>
-              ))}
-            </Select>
-            <Select name="trigger" defaultValue={trigger ?? ""} className="h-8 w-auto py-1" aria-label="Kind">
-              <option value="">Any kind</option>
-              {(Object.keys(TRIGGER_LABEL) as Trigger[]).map((t) => (
-                <option key={t} value={t}>
-                  {TRIGGER_LABEL[t]}
-                </option>
-              ))}
-            </Select>
-            <button className={buttonClass("secondary", "sm")}>Show</button>
-          </form>
-        }
-      >
+      <FilterBar clearHref="/messages" active={Boolean(status || trigger || q)}>
+        <FilterSearch value={q} placeholder="Reg. no, name or phone" />
+        <FilterSelect name="status" label="Status" value={status ?? ""} options={STATUSES.map((s) => ({ value: s, label: s.charAt(0) + s.slice(1).toLowerCase() }))} all="Any status" />
+        <FilterSelect name="trigger" label="Kind" value={trigger ?? ""} options={(Object.keys(TRIGGER_LABEL) as Trigger[]).map((t) => ({ value: t, label: TRIGGER_LABEL[t] }))} all="Any kind" />
+      </FilterBar>
+      <Card title="Messages">
         {rows.length === 0 ? (
-          <Empty>No messages{status || trigger || q ? " match" : " yet"}.</Empty>
+          <Empty>{status || trigger || q ? "No message matches these filters." : "No messages yet."}</Empty>
         ) : (
           <Table>
             <thead>

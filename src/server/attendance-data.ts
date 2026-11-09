@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
+import { STARTED } from "./attendance-core";
 import { canMarkSession, hodDepartmentIds, isAdmin, type Actor } from "@/lib/auth/permissions";
 import type { Mark } from "@/lib/domain/marking";
 
@@ -153,15 +154,10 @@ export type SessionListRow = {
   marked_count: number;
 };
 
-/**
- * Sessions this person can mark in a date range. `scope`:
- *  - "mine": sessions where they are the assigned teacher
- *  - "department": all sessions of departments they head (or all, for admin)
- */
-export async function listSessions(a: Actor, opts: { from: string; to: string; scope: "mine" | "department"; onlyPending: boolean; classId?: number | null }): Promise<SessionListRow[]> {
+/** Which sessions an Attendance list covers: "mine" = the ones this person teaches; "department" = the HOD's departments (admin: all). */
+function sessionScope(a: Actor, scope: "mine" | "department") {
   const depts = hodDepartmentIds(a);
-  const deptFilter =
-    opts.scope === "mine"
+  return scope === "mine"
       ? sql`EXISTS (SELECT 1 FROM teaching_assignment ta WHERE ta.offering_id = cs.offering_id AND ta.component = cs.component
                      AND ta.batch_scope IN ('ALL', cs.batch_scope) AND ta.staff_id = ${a.staffId})`
       : isAdmin(a)
@@ -169,6 +165,33 @@ export async function listSessions(a: Actor, opts: { from: string; to: string; s
         : depts.length
           ? sql`cg.department_id IN (${sql.join(depts.map((d) => sql`${d}`), sql`, `)})`
           : sql`false`;
+}
+
+/**
+ * How many sessions the Attendance "Not entered" list shows for the same person, scope and dates. The
+ * dashboard figure uses this, so the number always matches the list it opens.
+ */
+/** Longest Attendance list shown at once (newest first). */
+export const SESSION_LIST_LIMIT = 300;
+
+export async function countPendingSessions(a: Actor, opts: { from: string; to: string; scope: "mine" | "department" }): Promise<number> {
+  const {
+    rows: [r],
+  } = await getDb().execute<{ n: number }>(sql`
+    SELECT count(*)::int AS n FROM class_session cs
+    JOIN course_offering o ON o.id = cs.offering_id
+    JOIN class_group cg ON cg.id = o.class_group_id
+    JOIN period p ON p.ordinal = cs.start_period
+    WHERE cs.date BETWEEN ${opts.from}::date AND ${opts.to}::date AND cs.status = 'SCHEDULED' AND ${STARTED} AND ${sessionScope(a, opts.scope)}`);
+  return r.n;
+}
+
+/**
+ * Sessions this person can mark in a date range. `scope`:
+ *  - "mine": sessions where they are the assigned teacher
+ *  - "department": all sessions of departments they head (or all, for admin)
+ */
+export async function listSessions(a: Actor, opts: { from: string; to: string; scope: "mine" | "department"; onlyPending: boolean; classId?: number | null }): Promise<SessionListRow[]> {
   const { rows } = await getDb().execute<SessionListRow>(sql`
     SELECT cs.id, to_char(cs.date, 'YYYY-MM-DD') AS date, cs.start_period, to_char(p.starts_at, 'HH24:MI') AS starts_at,
            cs.status, cs.component, cs.batch_scope, c.short_name AS subject, d.code || ' Sem ' || cg.semester AS class_name, cg.id AS class_id,
@@ -182,11 +205,11 @@ export async function listSessions(a: Actor, opts: { from: string; to: string; s
     JOIN department d ON d.id = cg.department_id
     JOIN period p ON p.ordinal = cs.start_period
     WHERE cs.date BETWEEN ${opts.from}::date AND ${opts.to}::date
-      AND ${deptFilter}
-      ${opts.onlyPending ? sql`AND cs.status = 'SCHEDULED'` : sql``}
+      AND ${sessionScope(a, opts.scope)}
+      ${opts.onlyPending ? sql`AND cs.status = 'SCHEDULED' AND ${STARTED}` : sql``}
       ${opts.classId ? sql`AND cg.id = ${opts.classId}` : sql``}
     ORDER BY cs.date DESC, cs.start_period, d.code, cg.semester
-    LIMIT 300`);
+    LIMIT ${SESSION_LIST_LIMIT}`);
   return rows;
 }
 

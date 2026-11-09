@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Pct, StandingBadge } from "@/components/attendance";
 import { ExcelLink, PrintButton } from "@/components/report-actions";
-import { Card, Empty, Input, NoAccess, PageHeader, Select, Stat, Table, Td, Th, buttonClass } from "@/components/ui";
+import { Card, Empty, Input, NoAccess, PageHeader, Select, Stat, Stats, Table, Td, Th, ValueStrip, buttonClass } from "@/components/ui";
 import { canViewClass } from "@/lib/auth/permissions";
 import { formatPercent, mergeTallies, percent, tallyStanding } from "@/lib/domain/attendance";
 import { formatDateShort, isIsoDate, todayIn } from "@/lib/domain/dates";
@@ -55,7 +55,7 @@ export default async function ClassAttendancePage(props: PageProps<"/classes/[id
             {term && (
               <form action="/exports/register" method="get" className="no-print flex gap-1">
                 <input type="hidden" name="class" value={cls.id} />
-                <Select name="month" aria-label="Register month" className="h-8 w-auto py-1">
+                <Select name="month" aria-label="Register month" className="w-auto">
                   {monthsBetween(term.startsOn, todayIn()).map((m) => (
                     <option key={m} value={m}>
                       {new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", month: "short", year: "numeric" })}
@@ -70,7 +70,7 @@ export default async function ClassAttendancePage(props: PageProps<"/classes/[id
         }
       />
 
-      <dl className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Stats className="mb-5">
         <Stat label="Class attendance" value={formatPercent(percent(classTally))} hint={`${classTally.attended.toLocaleString("en-IN")} of ${classTally.counted.toLocaleString("en-IN")} student-classes`} />
         <Stat label={`Below ${data.minPct}% (any subject)`} value={shortage} hint={`of ${current.length} students`} />
         <Stat label={`At risk (below ${data.warnPct}%)`} value={atRisk} />
@@ -79,7 +79,7 @@ export default async function ClassAttendancePage(props: PageProps<"/classes/[id
           value={data.unmarkedSessions}
           hint={data.unmarkedSessions ? "Left out of the % until entered" : `${data.heldSessions} classes counted`}
         />
-      </dl>
+      </Stats>
 
       <Card
         title={show === "risk" ? "Students below or near the minimum" : "All students"}
@@ -88,11 +88,11 @@ export default async function ClassAttendancePage(props: PageProps<"/classes/[id
             {show === "risk" && <input type="hidden" name="show" value="risk" />}
             <label className="text-xs text-slate-500">
               From
-              <Input type="date" name="from" defaultValue={fromRaw ?? ""} min={term?.startsOn} className="h-8 py-1" />
+              <Input type="date" name="from" defaultValue={fromRaw ?? ""} min={term?.startsOn} className="w-auto" />
             </label>
             <label className="text-xs text-slate-500">
               To
-              <Input type="date" name="to" defaultValue={toRaw ?? ""} className="h-8 py-1" />
+              <Input type="date" name="to" defaultValue={toRaw ?? ""} className="w-auto" />
             </label>
             <button className={buttonClass("secondary", "sm")}>Apply</button>
             {(fromRaw || toRaw) && (
@@ -114,6 +114,7 @@ export default async function ClassAttendancePage(props: PageProps<"/classes/[id
               <tr>
                 <Th>Roll</Th>
                 <Th>Student</Th>
+                <Th className="md:hidden" />
                 {data.subjects.map((s) => (
                   <Th key={s.offeringId} className="text-right">
                     <span title={s.name}>{s.shortName}</span>
@@ -129,22 +130,36 @@ export default async function ClassAttendancePage(props: PageProps<"/classes/[id
                 const gone = !isCurrent(s);
                 return (
                   <tr key={s.studentId} className={gone ? "opacity-50" : undefined}>
-                    <Td className="tabular-nums">{s.roll}</Td>
+                    <Td cell="hide" className="tabular-nums">
+                      {s.roll}
+                    </Td>
                     <Td>
                       <Link href={`/students/${s.studentId}`} className="text-blue-700 hover:underline">
                         {s.name}
                       </Link>
-                      <div className="font-mono text-xs text-slate-500">{s.regNo}</div>
+                      <div className="text-xs text-slate-500">
+                        <span className="md:hidden">Roll {s.roll} · </span>
+                        {s.regNo}
+                      </div>
+                    </Td>
+                    <Td className="md:hidden">
+                      <ValueStrip
+                        items={data.subjects.map((sub) => {
+                          const o = by.get(sub.offeringId);
+                          const st = s.subjectStanding.get(sub.offeringId);
+                          return { key: String(sub.offeringId), code: sub.shortName, title: sub.name, value: o ? formatPercent(percent(o.total)).replace("%", "") : "—", tone: !o ? "muted" : st === "SHORTAGE" ? "red" : st === "AT_RISK" ? "amber" : undefined };
+                        })}
+                      />
                     </Td>
                     {data.subjects.map((sub) => {
                       const o = by.get(sub.offeringId);
                       return (
-                        <Td key={sub.offeringId} className="text-right">
+                        <Td key={sub.offeringId} cell="hide" className="text-right">
                           {o ? <Pct tally={o.total} standing={s.subjectStanding.get(sub.offeringId)!} compact /> : <span className="text-slate-300">—</span>}
                         </Td>
                       );
                     })}
-                    <Td className="text-right">
+                    <Td cell="status" className="text-right font-semibold">
                       <Pct tally={s.attendance.overall} standing={tallyStanding(s.attendance.overall, data.minPct, data.warnPct)} compact />
                     </Td>
                     <Td>

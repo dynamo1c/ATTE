@@ -3,7 +3,8 @@
  * Server code must call these on EVERY read and write — UI hiding is never protection.
  *
  * ADMIN          everything
- * PRINCIPAL      views everything (reports, overview, staff, messages, audit log); changes and approves nothing
+ * PRINCIPAL      views classes, students, staff, reports and the overview, and who is on leave each day;
+ *                changes and approves nothing; no marks (screens, class and student pages, Low marks report), student leave / OD, parent messages or audit log
  * OFFICE         college calendar, college updates, students and parent numbers college-wide; views every
  *                report (attendance and marks too) but never changes attendance or marks
  * HOD            manage own department (subjects, classes, timetables, teaching, students, its staff); decides
@@ -180,14 +181,19 @@ export function canEnterMarks(a: Actor, p: { classRef: ClassRef; assignedStaffId
   return p.assignedStaffIds.includes(a.staffId);
 }
 
-/** "Not yet entered" report per teacher: whole college, or the HOD's departments. */
+/** Classes not yet entered, per teacher: only the department's HOD (teachers see their own in Attendance). */
 export function canViewCompliance(a: Actor) {
-  return seesWholeCollege(a) || hodDepartmentIds(a).length > 0;
+  return hodDepartmentIds(a).length > 0;
 }
 
-/** See parent messages: whole college, HOD's departments, class teacher's class. */
+/** See parent messages: admin and office (whole college), HOD's departments, class teacher's class. Not the principal. */
 export function canViewMessages(a: Actor) {
-  return seesWholeCollege(a) || hodDepartmentIds(a).length > 0 || classTeacherClassIds(a).length > 0;
+  return isAdmin(a) || isOffice(a) || hodDepartmentIds(a).length > 0 || classTeacherClassIds(a).length > 0;
+}
+
+/** See marks anywhere (Marks screens, class and student marks, Low marks report) and student Leave & OD: anyone who works with classes, not the principal. */
+export function canViewMarksAndLeave(a: Actor) {
+  return isAdmin(a) || isOffice(a) || hodDepartmentIds(a).length > 0 || classTeacherClassIds(a).length > 0 || a.teachingClassIds.length > 0;
 }
 
 /** Open the Updates screen and publish: the office and admin (any audience) and HODs (own department). */
@@ -204,9 +210,9 @@ export function canPublishUpdateTo(a: Actor, departmentId: number | null) {
   return departmentId !== null && hodDepartmentIds(a).includes(departmentId);
 }
 
-/** Read the audit log (who changed what): admin and principal. */
+/** Read the audit log (who changed what): admin only. */
 export function canViewAudit(a: Actor) {
-  return overseesCollege(a);
+  return isAdmin(a);
 }
 
 /** Load staff, subjects, students and timetables from Excel / CSV files: admin only. */
@@ -263,29 +269,47 @@ export function visibleDepartmentIds(a: Actor): number[] | null {
 export interface NavItem {
   href: string;
   label: string;
+  /** Menu section: the day's work, college records, college-wide, administration. */
+  group: "Daily" | "Records" | "College" | "Admin";
 }
 
 export function navFor(a: Actor): NavItem[] {
-  const items: NavItem[] = [{ href: "/", label: "Dashboard" }];
-  if (classTeacherClassIds(a).length > 0) items.push({ href: "/my-class", label: "My class" });
+  const items: NavItem[] = [{ href: "/", label: "Dashboard", group: "Daily" }];
+  if (classTeacherClassIds(a).length > 0) items.push({ href: "/my-class", label: "My class", group: "Daily" });
   const anyClass = seesWholeCollege(a) || hodDepartmentIds(a).length > 0 || classTeacherClassIds(a).length > 0 || a.teachingClassIds.length > 0;
   const marks = isAdmin(a) || hodDepartmentIds(a).length > 0 || a.teachingClassIds.length > 0 || a.grants.some((g) => g.role === "FACULTY" && g.departmentId !== null);
-  if (marks) items.push({ href: "/attendance", label: "Attendance" });
-  if (anyClass) items.push({ href: "/leaves", label: "Leave & OD" });
-  if (anyClass) items.push({ href: "/marks", label: "Marks" });
-  if (anyClass) items.push({ href: "/classes", label: "Classes" });
-  if (anyClass) items.push({ href: "/students", label: "Students" });
-  if (anyClass) items.push({ href: "/reports", label: "Reports" });
-  if (canViewMessages(a)) items.push({ href: "/messages", label: "Messages" });
-  if (seesWholeCollege(a) || hodDepartmentIds(a).length > 0) items.push({ href: "/courses", label: "Subjects" });
-  items.push({ href: "/calendar", label: "Calendar" });
-  if (canPublishUpdates(a)) items.push({ href: "/updates", label: "Updates" });
-  items.push({ href: "/staff-leave", label: staffLeaveScope(a) === "OWN" ? "My leave" : "Staff leave" });
-  items.push({ href: "/staff", label: "Staff" });
-  if (isAdmin(a)) items.push({ href: "/admin/departments", label: "Departments" });
-  if (overseesCollege(a)) items.push({ href: "/admin/settings", label: "Settings" });
-  if (canViewAudit(a)) items.push({ href: "/admin/audit", label: "Audit log" });
+  if (marks) items.push({ href: "/attendance", label: "Attendance", group: "Daily" });
+  if (canViewMarksAndLeave(a)) items.push({ href: "/marks", label: "Marks", group: "Daily" });
+  if (canViewMarksAndLeave(a)) items.push({ href: "/leaves", label: "Leave & OD", group: "Daily" });
+  if (anyClass) items.push({ href: "/classes", label: "Classes", group: "Records" });
+  if (anyClass) items.push({ href: "/students", label: "Students", group: "Records" });
+  if (seesWholeCollege(a) || hodDepartmentIds(a).length > 0) items.push({ href: "/courses", label: "Subjects", group: "Records" });
+  items.push({ href: "/staff", label: "Staff", group: "Records" });
+  if (anyClass) items.push({ href: "/reports", label: "Reports", group: "Records" });
+  if (canViewMessages(a)) items.push({ href: "/messages", label: "Messages", group: "College" });
+  if (canPublishUpdates(a)) items.push({ href: "/updates", label: "Updates", group: "College" });
+  items.push({ href: "/calendar", label: "Calendar", group: "College" });
+  items.push({ href: "/staff-leave", label: staffLeaveScope(a) === "OWN" ? "My leave" : isPrincipal(a) && !isAdmin(a) ? "Who is away" : "Staff leave", group: "College" });
+  if (isAdmin(a)) items.push({ href: "/admin/departments", label: "Departments", group: "Admin" });
+  if (overseesCollege(a)) items.push({ href: "/admin/settings", label: "Settings", group: "Admin" });
+  if (canViewAudit(a)) items.push({ href: "/admin/audit", label: "Audit log", group: "Admin" });
   return items;
+}
+
+/**
+ * The phone's bottom bar: Dashboard plus the three tasks this person does most, in this order of
+ * preference; everything else is under "Menu".
+ */
+export function bottomNavFor(a: Actor, items: NavItem[]): NavItem[] {
+  const prefer = isOffice(a) && !isAdmin(a)
+    ? ["/leaves", "/students", "/updates"]
+    : overseesCollege(a) && !isAdmin(a)
+      ? ["/reports", "/staff-leave", "/students"]
+      : hodDepartmentIds(a).length > 0
+        ? ["/attendance", "/leaves", "/marks"]
+        : ["/attendance", "/my-class", "/marks", "/staff-leave"];
+  const picked = prefer.map((h) => items.find((i) => i.href === h)).filter((i): i is NavItem => !!i).slice(0, 3);
+  return [items[0], ...picked];
 }
 
 export const ROLE_LABEL: Record<Role, string> = {

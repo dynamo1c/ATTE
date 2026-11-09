@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
 import { ActionForm, Field, SubmitButton } from "@/components/action-form";
 import { Badge, Card, Empty, LinkButton, NoAccess, PageHeader, Select, Table, Td, Th } from "@/components/ui";
-import { canManageClass, canViewClass } from "@/lib/auth/permissions";
+import { canManageClass, canViewClass, canViewMarksAndLeave } from "@/lib/auth/permissions";
 import { todayIn } from "@/lib/domain/dates";
 import { allowedComponents } from "@/lib/domain/timetable";
 import { coursesNotOffered, listOfferings, teacherOptions } from "@/server/class-data";
@@ -48,9 +48,11 @@ export default async function ClassPage(props: PageProps<"/classes/[id]">) {
             <LinkButton href={`/classes/${cls.id}/attendance`} variant="secondary">
               Attendance %
             </LinkButton>
-            <LinkButton href={`/classes/${cls.id}/marks`} variant="secondary">
-              Marks
-            </LinkButton>
+            {canViewMarksAndLeave(me.actor) && (
+              <LinkButton href={`/classes/${cls.id}/marks`} variant="secondary">
+                Marks
+              </LinkButton>
+            )}
             <LinkButton href={`/classes/${cls.id}/timetable`} variant="secondary">
               Timetable
             </LinkButton>
@@ -84,7 +86,10 @@ export default async function ClassPage(props: PageProps<"/classes/[id]">) {
                 {o.assignments.length === 0 && <li className="text-sm text-amber-700">No teacher assigned</li>}
                 {o.assignments.map((a) => (
                   <li key={a.id} className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 py-1 pl-2 pr-1 text-sm">
-                    <span className="text-slate-500">{a.component === "PRACTICAL" ? "Lab" : "Theory"}{a.batchScope !== "ALL" && ` ${a.batchScope}`}:</span>
+                    <span className="text-slate-500">
+                      {a.component === "PRACTICAL" ? "Lab" : "Theory"}
+                      {a.batchScope !== "ALL" && ` ${a.batchScope}`}:
+                    </span>
                     <span>{a.staffName}</span>
                     {canManage && (
                       <ActionForm action={removeAssignment} confirm={`Remove ${a.staffName} from ${o.shortName}?`}>

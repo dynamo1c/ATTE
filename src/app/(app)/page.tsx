@@ -1,67 +1,55 @@
 import { sql } from "drizzle-orm";
 import Link from "next/link";
+import { Suspense, type ReactNode } from "react";
 import { getDb } from "@/db/client";
-import { Badge, Card, Empty, PageHeader, Stat, Table, Td, Th } from "@/components/ui";
-import { classTeacherClassIds, seesWholeCollege, visibleDepartmentIds } from "@/lib/auth/permissions";
+import { Card, Chevron, Empty, LinkButton, PageHeader, RowLink, StatusCell, Table, Td, Th } from "@/components/ui";
+import { canPublishUpdates, canViewMarksAndLeave, hodDepartmentIds, isOffice, overseesCollege, seesWholeCollege } from "@/lib/auth/permissions";
 import { formatDateLong, formatDateShort, todayIn } from "@/lib/domain/dates";
 import { formatIndianMobile } from "@/lib/domain/phone";
 import { DAY_PART, STAFF_LEAVE_TYPE, type StaffLeaveType } from "@/lib/domain/staff-leave";
 import { requireStaff } from "@/server/current";
 import { generateSessions } from "@/server/generate-sessions";
-import { markableClassIds } from "@/server/attendance-data";
-import { attentionFor, departmentOverview, staffOnLeaveToday } from "@/server/overview";
-import { getCurrentTerm, getSettings } from "@/server/queries";
+import { countPendingSessions, markableClassIds } from "@/server/attendance-data";
+import { attentionFor, departmentOverview, staffOnLeaveToday, type DepartmentSummary } from "@/server/overview";
+import { getCurrentTerm, getSettings, listVisibleClasses } from "@/server/queries";
+import { loadShortage } from "@/server/report-data";
 
 export const metadata = { title: "Dashboard · MEI Attendance" };
 
+/** Current time in college time as "HH:MM", to tell a class that is due from one that hasn't started. */
+const nowHHMM = () => new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false });
+
+/**
+ * What each person needs first, on a phone:
+ * - teacher / class teacher: today's own classes to take, then anything waiting;
+ * - HOD: decisions waiting, then the department's figures, then own classes;
+ * - principal / admin / office: what needs action, then every department side by side.
+ */
 export default async function Dashboard() {
   const me = await requireStaff();
   const currentTerm = await getCurrentTerm();
   const today = todayIn();
   const db = getDb();
   // Today's classes must exist before counting/listing them (the nightly job may not have run).
-  // Principal/admin counts cover the whole college, so every class must be generated, not only markable ones.
   const classIds = seesWholeCollege(me.actor) ? null : await markableClassIds(me.actor);
   await generateSessions(db, { classIds: classIds ?? undefined, until: today, reuse: true });
 
-  // Which classes the counts cover: whole college, own department(s), or own class(es).
-  const deptIds = visibleDepartmentIds(me.actor);
-  const ownClassIds = [...new Set([...classTeacherClassIds(me.actor), ...me.actor.teachingClassIds])];
-  const scope =
-    deptIds === null
-      ? sql`true`
-      : deptIds.length > 0
-        ? sql`cg.department_id IN (${sql.join(deptIds.map((d) => sql`${d}`), sql`, `)})`
-        : ownClassIds.length > 0
-          ? sql`cg.id IN (${sql.join(ownClassIds.map((c) => sql`${c}`), sql`, `)})`
-          : sql`false`;
-  const scopeLabel = seesWholeCollege(me.actor) ? "Whole college" : deptIds?.length ? "Your department" : "Your classes";
+  const college = seesWholeCollege(me.actor);
+  const hod = hodDepartmentIds(me.actor).length > 0;
+  const scopeLabel = college ? "Whole college" : hod ? "Your department" : "Your classes";
 
-  const { rows: [counts] } = await db.execute<{ classes: number; students: number; pending: number; held_week: number }>(sql`
-    WITH cls AS (SELECT cg.id FROM class_group cg WHERE cg.term_id = ${currentTerm?.id ?? -1} AND ${scope})
-    SELECT
-      (SELECT count(*)::int FROM cls) AS classes,
-      (SELECT count(*)::int FROM class_membership m JOIN student s ON s.id = m.student_id
-         WHERE m.class_group_id IN (SELECT id FROM cls) AND s.status = 'ACTIVE' AND m.left_on IS NULL) AS students,
-      (SELECT count(*)::int FROM class_session cs JOIN course_offering o ON o.id = cs.offering_id
-         WHERE o.class_group_id IN (SELECT id FROM cls) AND cs.status = 'SCHEDULED' AND cs.date <= ${today}) AS pending,
-      (SELECT count(*)::int FROM class_session cs JOIN course_offering o ON o.id = cs.offering_id
-         WHERE o.class_group_id IN (SELECT id FROM cls) AND cs.status = 'HELD' AND cs.date > ${today}::date - 7) AS held_week
-  `);
 
   const { rows: myToday } = await db.execute<{
     id: number;
     short_name: string;
     component: string;
     batch_scope: string;
-    start_period: number;
-    end_period: number;
     status: string;
     dept: string;
     semester: number;
     starts_at: string;
   }>(sql`
-    SELECT cs.id, c.short_name, cs.component, cs.batch_scope, cs.start_period, cs.end_period, cs.status,
+    SELECT cs.id, c.short_name, cs.component, cs.batch_scope, cs.status,
            d.code AS dept, cg.semester, to_char(p.starts_at, 'HH24:MI') AS starts_at
     FROM class_session cs
     JOIN course_offering o ON o.id = cs.offering_id
@@ -74,79 +62,274 @@ export default async function Dashboard() {
     ORDER BY cs.start_period
   `);
 
-  const teaches = me.actor.teachingClassIds.length > 0 || me.actor.grants.some((g) => g.role === "FACULTY");
-  const [attention, onLeave, departments, settings] = await Promise.all([
-    attentionFor(me.actor, currentTerm?.id ?? null),
-    staffOnLeaveToday(me.actor, today),
-    seesWholeCollege(me.actor) && currentTerm ? getSettings().then((st) => departmentOverview(currentTerm.id, today, st.attendanceMinPct)) : Promise.resolve([]),
-    getSettings(),
+  // Same query as the Attendance "Not entered" list each figure opens, so the two always agree.
+  const pendingFrom = currentTerm?.startsOn ?? today;
+  const [pendingMine, pendingDept] = await Promise.all([
+    college || hod ? Promise.resolve(0) : countPendingSessions(me.actor, { from: pendingFrom, to: today, scope: "mine" }),
+    hod && !college ? countPendingSessions(me.actor, { from: pendingFrom, to: today, scope: "department" }) : Promise.resolve(0),
   ]);
 
-  return (
-    <>
-      <PageHeader
-        title={`Hello, ${me.name.split(" ")[0]}`}
-        subtitle={`${formatDateLong(today)} · ${scopeLabel}`}
-      />
+  const teaches = me.actor.teachingClassIds.length > 0 || me.actor.grants.some((g) => g.role === "FACULTY");
+  const settings = await getSettings();
+  const [attention, onLeave, allDepartments] = await Promise.all([
+    attentionFor(me.actor, currentTerm?.id ?? null),
+    staffOnLeaveToday(me.actor, today),
+    (college || hod) && currentTerm ? departmentOverview(currentTerm.id, today) : Promise.resolve([] as DepartmentSummary[]),
+  ]);
+  const departments = college ? allDepartments : allDepartments.filter((d) => hodDepartmentIds(me.actor).includes(d.id));
+  const now = nowHHMM();
 
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Classes" value={counts.classes} />
-        <Stat label="Active students" value={counts.students.toLocaleString("en-IN")} />
-        <Stat label="Attendance not yet entered" value={counts.pending} hint="Past or today's classes still unmarked" />
-        <Stat label="Classes held (last 7 days)" value={counts.held_week.toLocaleString("en-IN")} />
-      </dl>
+  const sections: { key: string; node: ReactNode }[] = [];
 
-      <Card title="Needs your attention" className="mt-6">
-        {attention.length === 0 ? (
-          <p className="text-sm text-slate-500">Nothing waiting for you.</p>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {attention.map((x) => (
-              <li key={x.href + x.label}>
-                <Link href={x.href} className="flex items-center justify-between gap-3 py-2 text-sm text-slate-800 hover:text-blue-800">
-                  <span>{x.label}</span>
-                  <span className="flex items-center gap-2">
-                    <Badge tone="amber">{x.count}</Badge>
-                    <span aria-hidden className="text-slate-400">→</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+  const actionCard =
+    attention.length > 0 ? (
+      <Card title="Waiting for you" flush>
+        {attention.map((x) => (
+          <RowLink key={x.href + x.label} href={x.href} status={<StatusCell tone="amber">{x.count}</StatusCell>}>
+            {x.label}
+          </RowLink>
+        ))}
       </Card>
+    ) : overseesCollege(me.actor) || isOffice(me.actor) ? null : (
+      <p className="rounded-md border border-slate-300 bg-white px-4 py-3 text-sm text-slate-600">Nothing is waiting for your decision.</p>
+    );
 
-      {onLeave.length > 0 && (
-        <Card title={`Staff on leave today (${onLeave.length})`} className="mt-6">
-          <ul className="space-y-1 text-sm">
+  const classesCard = teaches && (
+    <Card
+      title="Your classes today"
+      flush
+      actions={
+        <Link href="/attendance" className="flex min-h-9 items-center gap-0.5 text-sm font-medium text-blue-700 hover:underline">
+          Timetable <Chevron />
+        </Link>
+      }
+    >
+      {myToday.length === 0 ? (
+        <Empty>No classes for you today.</Empty>
+      ) : (
+        myToday.map((s) => {
+          const later = s.status === "SCHEDULED" && s.starts_at > now;
+          const status =
+            s.status === "HELD" ? (
+              <StatusCell tone="green">Done</StatusCell>
+            ) : s.status === "NOT_HELD" ? (
+              <StatusCell outline>Not held</StatusCell>
+            ) : s.status === "CANCELLED" ? (
+              <StatusCell outline>Cancelled</StatusCell>
+            ) : later ? (
+              <StatusCell outline>Later</StatusCell>
+            ) : (
+              <StatusCell tone="amber" solid>
+                Take
+              </StatusCell>
+            );
+          return (
+            <RowLink key={s.id} href={`/attendance/${s.id}`} status={status}>
+              <span className="flex items-baseline gap-3">
+                <span className="w-11 shrink-0 tabular-nums text-slate-600">{s.starts_at}</span>
+                <span className={s.status === "CANCELLED" || s.status === "NOT_HELD" ? "text-slate-500 line-through" : ""}>
+                  <span className="font-semibold text-slate-900">{s.short_name}</span>
+                  {s.component === "PRACTICAL" && " Lab"}
+                  <span className="block text-sm text-slate-600">
+                    {s.dept} Sem {s.semester}
+                    {s.batch_scope !== "ALL" && ` · batch ${s.batch_scope}`}
+                  </span>
+                </span>
+              </span>
+            </RowLink>
+          );
+        })
+      )}
+    </Card>
+  );
+
+  // One headline figure (the thing that most often needs chasing), not a row of tiles.
+  const headline = (href: string, scopeWord: string, pending: number) => (
+    <Link href={href} className="flex items-baseline gap-3 rounded-md border border-slate-300 bg-white px-4 py-3 hover:bg-blue-50">
+      <span className={`text-4xl font-semibold leading-none tabular-nums ${pending ? "text-amber-800" : "text-green-800"}`}>{pending.toLocaleString("en-IN")}</span>
+      <span className="flex-1 text-[0.9375rem] text-slate-700">
+        class period{pending === 1 ? "" : "s"} not entered yet{scopeWord}
+      </span>
+      <span className="flex items-center gap-0.5 text-sm font-medium text-blue-700">
+        Open list <Chevron />
+      </span>
+    </Link>
+  );
+  // Shortage uses the report's own calculation (every subject, leave rules applied), so the figure always equals the list it
+  // opens. It is slower than the rest, so it streams in after the page has shown.
+  const shortage = departments.length > 0 && currentTerm ? shortageCounts(me.actor, currentTerm.id) : null;
+  const marksOpen = departments.reduce((n, d) => n + d.marksWaiting, 0);
+  const oversight = departments.length > 0 && (
+    <Card title={college ? "College at a glance" : "Department at a glance"} flush>
+      {shortage && (
+        <Suspense fallback={<ShortageRow total={null} minPct={settings.attendanceMinPct} />}>
+          <ShortageRowLoaded shortage={shortage} minPct={settings.attendanceMinPct} />
+        </Suspense>
+      )}
+      {canViewMarksAndLeave(me.actor) && (
+        <RowLink
+          href="/marks?status=entering"
+          status={
+            <StatusCell tone={marksOpen ? "amber" : "green"} solid={marksOpen > 0}>
+              {marksOpen ? "Open" : "OK"}
+            </StatusCell>
+          }
+        >
+          <span className="font-semibold tabular-nums">{marksOpen}</span> subjects with marks being entered, not shown to parents yet
+        </RowLink>
+      )}
+      <RowLink
+        href={onLeave.length ? "#on-leave-today" : "/staff-leave"}
+        status={
+          <StatusCell tone={onLeave.length ? "amber" : "green"} solid={onLeave.length > 0}>
+            {onLeave.length ? "Away" : "OK"}
+          </StatusCell>
+        }
+      >
+        <span className="font-semibold tabular-nums">{onLeave.length}</span> staff on leave today
+      </RowLink>
+    </Card>
+  );
+
+  if (college || hod) {
+    if (actionCard) sections.push({ key: "act", node: actionCard });
+    if (isOffice(me.actor)) sections.push({ key: "quick", node: <QuickActions office /> });
+    // Classes not entered are the department's own business: the HOD sees them, college-wide roles do not.
+    if (hod && !college) sections.push({ key: "fig", node: headline("/attendance?view=pending&scope=department", ", your department", pendingDept) });
+    if (oversight) sections.push({ key: "glance", node: oversight });
+    if (departments.length > 1)
+      sections.push({
+        key: "dept",
+        node: (
+          <Suspense fallback={<DepartmentStrip departments={departments} short={null} minPct={settings.attendanceMinPct} compare={college} showMarks={canViewMarksAndLeave(me.actor)} />}>
+            <DepartmentStripLoaded shortage={shortage!} departments={departments} minPct={settings.attendanceMinPct} compare={college} showMarks={canViewMarksAndLeave(me.actor)} />
+          </Suspense>
+        ),
+      });
+    if (!isOffice(me.actor) && canPublishUpdates(me.actor)) sections.push({ key: "quick", node: <QuickActions office={false} /> });
+    if (classesCard && myToday.length > 0) sections.push({ key: "cls", node: classesCard });
+  } else {
+    if (classesCard) sections.push({ key: "cls", node: classesCard });
+    if (actionCard) sections.push({ key: "act", node: actionCard });
+    sections.push({ key: "fig", node: headline("/attendance?view=pending", " in your classes", pendingMine) });
+  }
+
+  if (onLeave.length > 0)
+    sections.push({
+      key: "leave",
+      node: (
+        <Card
+          id="on-leave-today"
+          title={`Staff on leave today · ${onLeave.length}`}
+          flush
+          actions={
+            <Link href="/staff-leave" className="flex min-h-9 items-center gap-0.5 text-sm font-medium text-blue-700 hover:underline">
+              Substitutes <Chevron />
+            </Link>
+          }
+        >
+          <ul>
             {onLeave.map((l, i) => (
-              <li key={i} className="flex flex-wrap gap-x-2">
+              <li key={i} className="border-b border-slate-200 px-4 py-2.5 last:border-b-0">
                 <span className="font-medium text-slate-900">{l.name}</span>
-                <span className="text-slate-500">
+                <span className="block text-sm text-slate-600">
                   {l.dept ?? "Office"} · {STAFF_LEAVE_TYPE[l.type as StaffLeaveType]}
                   {l.part !== "FULL" ? ` · ${DAY_PART[l.part].toLowerCase()}` : l.to_date !== today ? ` · until ${formatDateShort(l.to_date)}` : ""}
                 </span>
               </li>
             ))}
           </ul>
-          <Link href="/staff-leave" className="mt-3 inline-block text-sm text-blue-700 hover:underline">
-            Classes needing a substitute →
-          </Link>
         </Card>
-      )}
+      ),
+    });
 
-      {departments.length > 0 && (
-        <Card title="Departments" className="mt-6">
+  return (
+    <>
+      <PageHeader title={formatDateLong(today)} subtitle={`${me.name} · ${scopeLabel}`} />
+      {!currentTerm && (
+        <p className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          No term is set up yet.{" "}
+          <Link href="/admin/settings" className="font-medium underline">
+            Open settings
+          </Link>
+          .
+        </p>
+      )}
+      <div className="space-y-5">
+        {sections.map((s) => (
+          <div key={s.key}>{s.node}</div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+type ShortageCounts = { total: number; byDepartment: Map<number, number> };
+
+/** Students short of attendance (below the minimum in a subject), in total and per department: the Shortage report's numbers. */
+async function shortageCounts(a: Parameters<typeof listVisibleClasses>[0], termId: number): Promise<ShortageCounts> {
+  const { rows, shortCount } = await loadShortage(await listVisibleClasses(a, termId), { deptId: null, sem: null, level: "shortage" });
+  const byDepartment = new Map<number, number>();
+  for (const r of rows) byDepartment.set(r.cls.departmentId, (byDepartment.get(r.cls.departmentId) ?? 0) + 1);
+  return { total: shortCount, byDepartment };
+}
+
+function ShortageRow({ total, minPct }: { total: number | null; minPct: number }) {
+  return (
+    <RowLink
+      href="/reports/attendance"
+      status={
+        total === null ? (
+          <StatusCell outline>…</StatusCell>
+        ) : (
+          <StatusCell tone={total ? "red" : "green"} solid={total > 0}>
+            {total ? "Short" : "OK"}
+          </StatusCell>
+        )
+      }
+    >
+      <span className="font-semibold tabular-nums">{total ?? "…"}</span> students below {minPct}% in a subject
+    </RowLink>
+  );
+}
+
+async function ShortageRowLoaded({ shortage, minPct }: { shortage: Promise<ShortageCounts>; minPct: number }) {
+  return <ShortageRow total={(await shortage).total} minPct={minPct} />;
+}
+
+async function DepartmentStripLoaded({ shortage, ...rest }: { shortage: Promise<ShortageCounts> } & Omit<Parameters<typeof DepartmentStrip>[0], "short">) {
+  return <DepartmentStrip {...rest} short={(await shortage).byDepartment} />;
+}
+
+/**
+ * Departments side by side, like the coach strip on a platform: code, attendance %, and the students
+ * short of attendance in red (null while they load). On a laptop a full comparison table follows.
+ */
+function DepartmentStrip({ departments, short, minPct, compare, showMarks }: { departments: DepartmentSummary[]; short: Map<number, number> | null; minPct: number; compare: boolean; showMarks: boolean }) {
+  return (
+    <Card title={departments.length > 1 ? "Departments" : `${departments[0].code} · ${departments[0].name}`} flush>
+      <ul className="grid border-b border-slate-200" style={{ gridTemplateColumns: `repeat(${Math.min(departments.length, 7)}, minmax(0, 1fr))` }}>
+        {departments.map((d) => (
+          <li key={d.id} className="border-l border-slate-200 first:border-l-0">
+            <Link href={`/reports/attendance?dept=${d.id}`} className="flex flex-col items-center gap-1 px-1 py-3 hover:bg-blue-50" title={d.name}>
+              <span className="code text-base text-slate-900">{d.code}</span>
+              <span className="text-sm tabular-nums text-slate-600">{d.attendancePct === null ? "—" : `${d.attendancePct.toFixed(1)}%`}</span>
+              <span className={`code min-w-8 rounded-sm px-1 text-center text-sm ${short === null ? "bg-slate-100 text-slate-500" : short.get(d.id) ? "bg-red-700 text-white" : "bg-green-50 text-green-800"}`}>{short === null ? "…" : (short.get(d.id) ?? 0)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <p className="px-4 py-2 text-xs text-slate-600">Attendance: present or late, of classes marked this term, before leave rules. Red: students below {minPct}% in a subject (the Shortage report).</p>
+      {compare && (
+        <div className="border-t border-slate-200 px-4 pb-4 pt-4 md:pb-2 md:pt-2">
           <Table>
             <thead>
               <tr>
                 <Th>Department</Th>
                 <Th>HOD</Th>
                 <Th className="text-right">Students</Th>
-                <Th className="text-right">Attendance</Th>
-                <Th className="text-right">Below {settings.attendanceMinPct}%</Th>
-                <Th className="text-right">Not entered</Th>
-                <Th className="text-right">Tests being entered</Th>
+                <Th className="text-right">Short</Th>
+                {showMarks && <Th className="text-right">Marks being entered</Th>}
                 <Th className="text-right">Staff leave</Th>
               </tr>
             </thead>
@@ -154,86 +337,79 @@ export default async function Dashboard() {
               {departments.map((d) => (
                 <tr key={d.id}>
                   <Td>
-                    <Link href="/classes" className="font-medium text-blue-700 hover:underline">
-                      {d.code}
-                    </Link>
-                    <div className="max-w-48 truncate text-xs text-slate-500">{d.name}</div>
+                    <span className="code text-slate-900">{d.code}</span> <span className="text-slate-600">{d.name}</span>
                   </Td>
                   <Td>
-                    {d.hodName ?? <span className="text-slate-400">No HOD</span>}
+                    {d.hodName ?? <span className="text-slate-500">No HOD</span>}
                     {d.hodPhone && (
-                      <div className="flex gap-2 text-xs">
+                      <span className="flex gap-3 text-sm">
                         <a href={`tel:${d.hodPhone}`} className="text-blue-700 hover:underline">
                           {formatIndianMobile(d.hodPhone)}
                         </a>
-                        <a href={`https://wa.me/${d.hodPhone.replace("+", "")}`} target="_blank" rel="noreferrer" className="text-green-700 hover:underline">
+                        <a href={`https://wa.me/${d.hodPhone.replace("+", "")}`} target="_blank" rel="noreferrer" className="text-green-800 hover:underline">
                           WhatsApp
                         </a>
-                      </div>
+                      </span>
                     )}
                   </Td>
-                  <Td className="text-right tabular-nums">{d.students.toLocaleString("en-IN")}</Td>
-                  <Td className="text-right tabular-nums">{d.attendancePct === null ? "—" : `${d.attendancePct.toFixed(1)}%`}</Td>
-                  <Td className="text-right tabular-nums">{d.belowMin ? <Badge tone="red">{d.belowMin}</Badge> : 0}</Td>
-                  <Td className="text-right tabular-nums">{d.notEntered ? <Badge tone="amber">{d.notEntered}</Badge> : 0}</Td>
-                  <Td className="text-right tabular-nums">{d.marksWaiting}</Td>
-                  <Td className="text-right tabular-nums">
-                    {d.staffOnLeaveToday ? `${d.staffOnLeaveToday} today` : "—"}
-                    {d.staffLeavePending ? <div className="text-xs text-amber-700">{d.staffLeavePending} waiting</div> : null}
+                  <Td label="Students" cell="hide" className="text-right tabular-nums">
+                    {d.students.toLocaleString("en-IN")}
+                  </Td>
+                  <Td cell="status" className={`text-right tabular-nums ${short?.get(d.id) ? "font-semibold text-red-800" : ""}`}>
+                    <span className="max-md:hidden">{short === null ? "…" : (short.get(d.id) ?? 0)}</span>
+                    <span className="flex flex-col items-end gap-1 md:hidden">
+                      <StatusCell tone={short?.get(d.id) ? "red" : "green"} solid={Boolean(short?.get(d.id))} className="w-28">
+                        {short === null ? "…" : short.get(d.id) ? `${short.get(d.id)} short` : "None short"}
+                      </StatusCell>
+                      {d.staffLeavePending > 0 && (
+                        <StatusCell tone="amber" className="w-28">
+                          {d.staffLeavePending} leave wait
+                        </StatusCell>
+                      )}
+                    </span>
+                  </Td>
+                  {showMarks && (
+                    <Td label="Marks being entered" cell="hide" className="text-right tabular-nums">
+                      {d.marksWaiting}
+                    </Td>
+                  )}
+                  <Td cell="hide" className="text-right tabular-nums">
+                    {d.staffLeavePending ? (
+                      <StatusCell tone="amber" title={`${d.staffLeavePending} staff leave applications waiting for the HOD`}>
+                        {d.staffLeavePending} wait
+                      </StatusCell>
+                    ) : d.staffOnLeaveToday ? (
+                      `${d.staffOnLeaveToday} on leave today`
+                    ) : (
+                      "none"
+                    )}
                   </Td>
                 </tr>
               ))}
             </tbody>
           </Table>
-          <p className="mt-2 text-xs text-slate-500">Attendance: present or late out of classes marked this term, before leave rules. &quot;Below&quot; counts students overall, not per subject.</p>
-        </Card>
+        </div>
       )}
+    </Card>
+  );
+}
 
-      {teaches && (
-      <Card title="Your classes today" className="mt-6">
-        {myToday.length === 0 ? (
-          <Empty>No classes for you today.</Empty>
-        ) : (
-          <Table>
-            <thead>
-              <tr>
-                <Th>Time</Th>
-                <Th>Class</Th>
-                <Th>Subject</Th>
-                <Th>Batch</Th>
-                <Th>Attendance</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {myToday.map((s) => (
-                <tr key={s.id}>
-                  <Td className="tabular-nums">{s.starts_at}</Td>
-                  <Td>
-                    {s.dept} Sem {s.semester}
-                  </Td>
-                  <Td>
-                    {s.short_name} {s.component === "PRACTICAL" && <Badge tone="violet">Lab</Badge>}
-                  </Td>
-                  <Td>{s.batch_scope === "ALL" ? "Whole class" : s.batch_scope}</Td>
-                  <Td>
-                    <Link href={`/attendance/${s.id}`} className="hover:underline">
-                      {s.status === "HELD" ? <Badge tone="green">Marked</Badge> : s.status === "SCHEDULED" ? <Badge tone="amber">Take attendance →</Badge> : <Badge>{s.status.replace("_", " ").toLowerCase()}</Badge>}
-                    </Link>
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-        <Link href="/attendance" className="mt-3 inline-block text-sm text-blue-700 hover:underline">All attendance →</Link>
-      </Card>
+function QuickActions({ office }: { office: boolean }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {office && (
+        <LinkButton href="/leaves" variant="secondary">
+          Record leave / OD
+        </LinkButton>
       )}
-
-      {!currentTerm && (
-        <p className="mt-6 text-sm text-amber-800">
-          No term is set up yet. <Link href="/admin/settings" className="underline">Open settings</Link>.
-        </p>
+      <LinkButton href="/updates" variant="secondary">
+        Publish an update
+      </LinkButton>
+      {office && (
+        <LinkButton href="/calendar" variant="secondary">
+          College calendar
+        </LinkButton>
       )}
-    </>
+    </div>
   );
 }

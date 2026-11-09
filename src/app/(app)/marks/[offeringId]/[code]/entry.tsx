@@ -244,7 +244,7 @@ export function MarkEntry({ assessment, maxMarks, students, today }: { assessmen
         </table>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:left-60">
+      <div className="no-print fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t border-slate-300 bg-white px-4 py-3 shadow-[0_-2px_8px_rgb(22_24_29_/_0.06)] md:bottom-0 md:left-60">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3">
           <span className="text-sm tabular-nums">
             <b>{entered}</b> of {expected} entered{invalid ? <b className="text-red-700"> · {invalid} invalid</b> : null}

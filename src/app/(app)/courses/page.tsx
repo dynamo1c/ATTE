@@ -1,9 +1,9 @@
-import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import Link from "next/link";
 import { getDb } from "@/db/client";
 import { assessmentScheme, course, department } from "@/db/schema";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Badge, Card, Empty, NoAccess, PageHeader, Select, Table, Td, Th, buttonClass } from "@/components/ui";
+import { Badge, Card, Empty, NoAccess, PageHeader, RowLink, Table, Tabs, Td, Th } from "@/components/ui";
 import { canManageDepartment, visibleDepartmentIds } from "@/lib/auth/permissions";
 import { requireStaff } from "@/server/current";
 import { listDepartments } from "@/server/queries";
@@ -19,58 +19,93 @@ export default async function CoursesPage(props: PageProps<"/courses">) {
   const sp = await props.searchParams;
   const allDepts = await listDepartments();
   const departments = visible ? allDepts.filter((d) => visible.includes(d.id)) : allDepts;
-  const dept = departments.find((d) => String(d.id) === sp.dept)?.id ?? (departments.length === 1 ? departments[0].id : null);
-  const sem = typeof sp.sem === "string" && /^[1-6]$/.test(sp.sem) ? Number(sp.sem) : null;
+  const dept = departments.find((d) => String(d.id) === sp.dept) ?? (departments.length === 1 ? departments[0] : null);
 
-  const conds: SQL[] = [inArray(course.departmentId, departments.map((d) => d.id))];
-  if (dept) conds.push(eq(course.departmentId, dept));
-  if (sem) conds.push(eq(course.semester, sem));
   const db = getDb();
-  const [rows, schemes] = await Promise.all([
+  const [all, schemes] = await Promise.all([
     db
-      .select({ id: course.id, code: course.code, shortName: course.shortName, name: course.name, kind: course.kind, semester: course.semester, active: course.active, dept: department.code })
+      .select({
+        id: course.id,
+        code: course.code,
+        shortName: course.shortName,
+        name: course.name,
+        kind: course.kind,
+        semester: course.semester,
+        active: course.active,
+        dept: department.code,
+        departmentId: course.departmentId,
+      })
       .from(course)
       .innerJoin(department, eq(department.id, course.departmentId))
-      .where(and(...conds))
+      .where(
+        inArray(
+          course.departmentId,
+          departments.map((d) => d.id),
+        ),
+      )
       .orderBy(asc(department.code), asc(course.semester), asc(course.code)),
     db.select({ id: assessmentScheme.id, name: assessmentScheme.name }).from(assessmentScheme).orderBy(asc(assessmentScheme.name)),
   ]);
   const canAdd = departments.some((d) => canManageDepartment(me.actor, d.id));
+  const subtitle = "The syllabus catalogue. Give a subject to a class from that class's page.";
+  const addCard = canAdd && (
+    <Card title="Add a subject" className="mt-6 max-w-3xl">
+      <ActionForm action={createCourse} resetOnSuccess className="space-y-4">
+        <CourseFields departments={departments} schemes={schemes} />
+        <SubmitButton>Add subject</SubmitButton>
+      </ActionForm>
+    </Card>
+  );
+
+  // Browse first: the department list, then one department's subjects by semester.
+  if (!dept) {
+    return (
+      <>
+        <PageHeader section title="Subjects" subtitle={subtitle} />
+        <Card flush>
+          {departments.map((d) => {
+            const own = all.filter((c) => c.departmentId === d.id);
+            const sems = [...new Set(own.map((c) => c.semester))].sort((a, b) => a - b);
+            return (
+              <RowLink key={d.id} href={`/courses?dept=${d.id}`}>
+                <span className="code text-slate-900">{d.code}</span> <span className="text-slate-700">{d.name}</span>
+                <span className="block text-sm text-slate-600 tabular-nums">
+                  {own.length} subjects{sems.length > 0 && ` · Sem ${sems.join(", ")}`}
+                </span>
+              </RowLink>
+            );
+          })}
+        </Card>
+        {addCard}
+      </>
+    );
+  }
+  const inDept = all.filter((c) => c.departmentId === dept.id);
+  const semesters = [...new Set(inDept.map((c) => c.semester))].sort((a, b) => a - b);
+  const sem = semesters.find((n) => String(n) === sp.sem) ?? null;
+  const rows = inDept.filter((c) => sem === null || c.semester === sem);
+  const href = (n: number | null) => `/courses?${new URLSearchParams({ dept: String(dept.id), ...(n ? { sem: String(n) } : {}) })}`;
 
   return (
     <>
-      <PageHeader title="Subjects" subtitle="The syllabus catalogue. Give a subject to a class from that class's page." />
+      <PageHeader
+        section={departments.length === 1}
+        title={departments.length === 1 ? "Subjects" : dept.name}
+        subtitle={subtitle}
+        back={departments.length > 1 ? { href: "/courses", label: "All departments" } : undefined}
+      />
+      {semesters.length > 1 && (
+        <Tabs items={[{ href: href(null), label: "All semesters", active: sem === null }, ...semesters.map((n) => ({ href: href(n), label: `Sem ${n}`, active: sem === n }))]} />
+      )}
       <Card>
-        <form method="get" className="mb-4 flex flex-wrap items-end gap-2">
-          {departments.length > 1 && (
-            <Select name="dept" defaultValue={dept ?? ""} className="max-w-60">
-              <option value="">All departments</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.code} — {d.name}
-                </option>
-              ))}
-            </Select>
-          )}
-          <Select name="sem" defaultValue={sem ?? ""} className="max-w-36">
-            <option value="">All semesters</option>
-            {[1, 2, 3, 4, 5, 6].map((n) => (
-              <option key={n} value={n}>
-                Sem {n}
-              </option>
-            ))}
-          </Select>
-          <button className={buttonClass("secondary")}>Filter</button>
-        </form>
         {rows.length === 0 ? (
-          <Empty>No subjects match.</Empty>
+          <Empty>No subjects here yet.</Empty>
         ) : (
           <Table>
             <thead>
               <tr>
                 <Th>Code</Th>
                 <Th>Subject</Th>
-                <Th>Dept</Th>
                 <Th>Sem</Th>
                 <Th>Type</Th>
               </tr>
@@ -86,7 +121,6 @@ export default async function CoursesPage(props: PageProps<"/courses">) {
                     {c.name !== c.shortName && <span className="text-slate-500"> — {c.name}</span>}
                     {!c.active && <Badge tone="red">Inactive</Badge>}
                   </Td>
-                  <Td>{c.dept}</Td>
                   <Td>{c.semester}</Td>
                   <Td className="text-slate-600">{COURSE_KIND_LABEL[c.kind]}</Td>
                 </tr>
@@ -96,14 +130,7 @@ export default async function CoursesPage(props: PageProps<"/courses">) {
         )}
       </Card>
 
-      {canAdd && (
-        <Card title="Add a subject" className="mt-6 max-w-3xl">
-          <ActionForm action={createCourse} resetOnSuccess className="space-y-4">
-            <CourseFields departments={departments} schemes={schemes} />
-            <SubmitButton>Add subject</SubmitButton>
-          </ActionForm>
-        </Card>
-      )}
+      {addCard}
     </>
   );
 }

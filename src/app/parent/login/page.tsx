@@ -33,7 +33,7 @@ export default async function ParentLoginPage() {
         <h1 className="text-2xl font-semibold text-slate-900">Parent sign in</h1>
         <p className="mt-1 text-sm text-slate-500">See your child&apos;s attendance and marks · ಹಾಜರಾತಿ ಮತ್ತು ಅಂಕಗಳು</p>
       </div>
-      <div className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="rounded-md border border-slate-300 bg-white p-6">
         {pending ? (
           <>
             <p className="mb-4 text-sm text-slate-700">

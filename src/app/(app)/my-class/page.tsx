@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { getDb } from "@/db/client";
-import { Badge, Card, Empty, NoAccess, PageHeader, Select, Stat, Table, Td, Th, buttonClass } from "@/components/ui";
+import { FilterForm } from "@/components/filters";
+import { Badge, Card, Empty, NoAccess, PageHeader, Select, Stat, Stats, Table, Td, Th, buttonClass } from "@/components/ui";
 import { canViewClassStatus, classTeacherClassIds } from "@/lib/auth/permissions";
 import { percent } from "@/lib/domain/attendance";
 import { formatDateShort, todayIn, weekStart } from "@/lib/domain/dates";
 import { getClassAttendance } from "@/server/attendance-report";
 import { attendanceEntry, marksEntry, type MarksEntryRow } from "@/server/class-status";
 import { requireStaff } from "@/server/current";
+import { isCurrent } from "@/server/attendance-core";
 import { departmentDay } from "@/server/department-day";
 import { generateSessions } from "@/server/generate-sessions";
 import { getCurrentTerm, listClasses } from "@/server/queries";
@@ -46,7 +48,7 @@ export default async function MyClassPage(props: PageProps<"/my-class">) {
 
   const pendingWeek = week.reduce((n, r) => n + r.pending, 0);
   const short = att.students
-    .filter((s) => s.leftOn === null && (s.standing === "SHORTAGE" || s.standing === "AT_RISK"))
+    .filter((s) => isCurrent(s) && (s.standing === "SHORTAGE" || s.standing === "AT_RISK"))
     .map((s) => ({ ...s, pct: percent(s.attendance.overall) }))
     .sort((a, b) => (a.standing === b.standing ? (a.pct ?? 0) - (b.pct ?? 0) : a.standing === "SHORTAGE" ? -1 : 1));
   const shortCount = short.filter((s) => s.standing === "SHORTAGE").length;
@@ -62,7 +64,7 @@ export default async function MyClassPage(props: PageProps<"/my-class">) {
         subtitle={`${c.students} students${c.classTeacher ? ` · Class teacher: ${c.classTeacher}` : ""}`}
         actions={
           mine.length > 1 ? (
-            <form method="get" className="flex gap-2">
+            <FilterForm className="flex gap-2">
               <Select name="class" defaultValue={c.id} aria-label="Class" className="w-auto">
                 {mine.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -70,18 +72,20 @@ export default async function MyClassPage(props: PageProps<"/my-class">) {
                   </option>
                 ))}
               </Select>
-              <button className={buttonClass("secondary")}>Show</button>
-            </form>
+              <noscript>
+                <button className={buttonClass("secondary")}>Show</button>
+              </noscript>
+            </FilterForm>
           ) : undefined
         }
       />
 
-      <dl className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Stats className="mb-5">
         <Stat label="Not entered this week" value={pendingWeek} hint={pendingWeek ? "Classes with no attendance yet" : "Every class entered"} />
         <Stat label={`Below ${att.minPct}%`} value={shortCount} hint={`${short.length - shortCount} more at risk (below ${att.warnPct}%)`} />
         <Stat label="Tests with marks missing" value={marksMissing} />
         <Stat label="Students" value={c.students} />
-      </dl>
+      </Stats>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card title="Today">
@@ -140,18 +144,18 @@ export default async function MyClassPage(props: PageProps<"/my-class">) {
                       {r.component === "PRACTICAL" && " Lab"}
                     </Td>
                     <Td className="text-slate-600">{r.teachers ?? "—"}</Td>
-                    <Td className="text-right tabular-nums">
+                    <Td label="Entered" className="text-right tabular-nums">
                       {r.held}
-                      {r.notHeld > 0 && <span className="text-xs text-slate-400"> (+{r.notHeld} not held)</span>}
+                      {r.notHeld > 0 && <span className="text-xs text-slate-500"> (+{r.notHeld} not held)</span>}
                     </Td>
-                    <Td className="text-right">
+                    <Td label="Not entered" className="text-right">
                       {r.pending > 0 ? (
                         <span title={(r.pendingDates ?? []).map(formatDateShort).join(", ")}>
                           <Badge tone="amber">{r.pending}</Badge>
                           <span className="ml-1 text-xs text-slate-500">on {(r.pendingDates ?? []).map(formatDateShort).join(", ")}</span>
                         </span>
                       ) : (
-                        <span className="text-xs text-green-700">All in</span>
+                        <span className="text-sm font-medium text-green-800">All in</span>
                       )}
                     </Td>
                   </tr>
@@ -219,7 +223,7 @@ export default async function MyClassPage(props: PageProps<"/my-class">) {
                       </Link>
                       <div className="font-mono text-xs text-slate-500">{s.regNo}</div>
                     </Td>
-                    <Td className="text-right tabular-nums">{s.pct === null ? "—" : `${s.pct.toFixed(1)}%`}</Td>
+                    <Td label="Overall" className="text-right tabular-nums">{s.pct === null ? "—" : `${s.pct.toFixed(1)}%`}</Td>
                     <Td>{s.standing === "SHORTAGE" ? <Badge tone="red">Below {att.minPct}% in a subject</Badge> : <Badge tone="amber">At risk</Badge>}</Td>
                   </tr>
                 ))}

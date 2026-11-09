@@ -27,17 +27,17 @@ const short = (t: string) => {
  * across (with the lunch break). On a phone it turns round: periods down the side, one column per class.
  * Every class period is a link to its attendance page.
  */
-export function DayTimetable({ classes, periods, sessions, now, lock, viewerId }: { classes: GridClass[]; periods: GridPeriod[]; sessions: DayPeriod[]; now: string; lock: LockState; viewerId: number }) {
+export function DayTimetable({ classes, periods, sessions, now, lock, viewerId, past }: { classes: GridClass[]; periods: GridPeriod[]; sessions: DayPeriod[]; now: string; lock: LockState; viewerId: number; past: boolean }) {
   const ordinals = periods.map((p) => p.ordinal);
   const slotsByClass = new Map(classes.map((c) => [c.id, rowSlots(ordinals, dayBlocks(sessions.filter((s) => s.classId === c.id)))]));
   // A lunch (or any) break sits between two periods whose times don't touch.
   const breakAfter = new Set(periods.filter((p, i) => periods[i + 1] && periods[i + 1].startsAt !== p.endsAt).map((p) => p.ordinal));
-  const cell = (slot: Slot<DayPeriod>) => (slot.kind === "block" ? <Block sessions={slot.block.sessions} now={now} lock={lock} viewerId={viewerId} /> : null);
+  const cell = (slot: Slot<DayPeriod>) => (slot.kind === "block" ? <Block sessions={slot.block.sessions} now={now} lock={lock} viewerId={viewerId} past={past} /> : null);
 
   return (
     <>
       {/* Desktop / tablet: classes are rows. */}
-      <div className="hidden overflow-x-auto rounded-lg border border-slate-200 bg-white md:block">
+      <div className="hidden overflow-x-auto rounded-md border border-slate-300 bg-white md:block">
         <table className="w-full table-fixed border-collapse text-xs">
           <colgroup>
             <col className="w-24" />
@@ -65,7 +65,7 @@ export function DayTimetable({ classes, periods, sessions, now, lock, viewerId }
                   const p = periods[i];
                   const lunch = breakAfter.has(p.ordinal) ? (
                     row === 0 ? (
-                      <td key={`b${p.ordinal}`} rowSpan={classes.length} className="border-b border-l border-slate-200 bg-slate-50 text-center align-middle text-[10px] font-medium uppercase leading-3 tracking-widest text-slate-400 [writing-mode:vertical-rl]">
+                      <td key={`b${p.ordinal}`} rowSpan={classes.length} className="border-b border-l border-slate-200 bg-slate-50 text-center align-middle text-[0.6875rem] font-medium uppercase leading-3 tracking-widest text-slate-400 [writing-mode:vertical-rl]">
                         Lunch
                       </td>
                     ) : null
@@ -85,8 +85,8 @@ export function DayTimetable({ classes, periods, sessions, now, lock, viewerId }
       </div>
 
       {/* Phone: periods are rows, one column per class. */}
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white md:hidden">
-        <table className="w-full table-fixed border-collapse text-[11px]">
+      <div className="overflow-hidden rounded-md border border-slate-300 bg-white md:hidden">
+        <table className="w-full table-fixed border-collapse text-[0.6875rem]">
           <colgroup>
             <col className="w-11" />
             {classes.map((c) => (
@@ -121,7 +121,7 @@ export function DayTimetable({ classes, periods, sessions, now, lock, viewerId }
               </tr>,
               breakAfter.has(p.ordinal) ? (
                 <tr key={`b${p.ordinal}`}>
-                  <td colSpan={classes.length + 1} className="border-b border-slate-200 bg-slate-50 py-1 text-center text-[10px] font-medium uppercase tracking-widest text-slate-400">
+                  <td colSpan={classes.length + 1} className="border-b border-slate-200 bg-slate-50 py-1 text-center text-[0.6875rem] font-medium uppercase tracking-widest text-slate-400">
                     Lunch
                   </td>
                 </tr>
@@ -135,26 +135,28 @@ export function DayTimetable({ classes, periods, sessions, now, lock, viewerId }
 }
 
 /** One cell: the class(es) in that slot, each a link with its state. */
-function Block({ sessions, now, lock, viewerId }: { sessions: DayPeriod[]; now: string; lock: LockState; viewerId: number }) {
+function Block({ sessions, now, lock, viewerId, past }: { sessions: DayPeriod[]; now: string; lock: LockState; viewerId: number; past: boolean }) {
   return (
     <div className="flex h-full flex-col gap-1">
       {sessions.map((s) => {
         const upcoming = s.status === "SCHEDULED" && s.startsAt > now;
         const state =
           s.status === "HELD"
-            ? { tone: "border-green-300 bg-green-50", text: `✓ ${s.savedById === viewerId ? "You" : firstName(s.savedBy)}`, textTone: "text-green-800" }
+            ? { tone: "border-green-300 bg-green-50", text: `Done · ${s.savedById === viewerId ? "you" : firstName(s.savedBy)}`, textTone: "text-green-800 font-semibold" }
             : s.status === "NOT_HELD"
-              ? { tone: "border-slate-200 bg-slate-50", text: "Not held", textTone: "text-slate-500" }
+              ? { tone: "border-slate-200 bg-slate-50 [&_.subj]:line-through", text: "Not held", textTone: "text-slate-600" }
               : s.status === "CANCELLED"
-                ? { tone: "border-slate-200 bg-slate-50", text: "Cancelled", textTone: "text-slate-500" }
+                ? { tone: "border-slate-200 bg-slate-50 [&_.subj]:line-through", text: "Cancelled", textTone: "text-slate-600" }
                 : upcoming
-                  ? { tone: "border-slate-200 bg-white", text: "Later", textTone: "text-slate-400" }
+                  ? { tone: "border-slate-200 bg-white", text: "Later", textTone: "text-slate-500" }
                   : lock === "LOCKED"
-                    ? { tone: "border-red-300 bg-red-50", text: "Missed", textTone: "text-red-700" }
-                    : { tone: "border-amber-400 bg-amber-50", text: "Take", textTone: "text-amber-800 font-semibold" };
+                    ? { tone: "border-red-300 bg-red-50", text: "Missed", textTone: "text-red-800 font-semibold" }
+                    : past
+                      ? { tone: "border-amber-400 bg-amber-50", text: "Not taken", textTone: "text-amber-900 font-semibold" }
+                      : { tone: "border-amber-400 bg-amber-100", text: "Take", textTone: "text-amber-900 font-semibold" };
         const body = (
-          <div className={`rounded border px-1.5 py-1 leading-tight ${state.tone} ${s.mine ? "ring-1 ring-blue-400" : ""}`}>
-            <div className="hyphens-auto break-words font-semibold text-slate-900" lang="en">
+          <div className={`rounded-sm border px-1.5 py-1 leading-tight ${state.tone} ${s.mine ? "ring-2 ring-blue-500" : ""}`}>
+            <div className="subj break-words font-semibold text-slate-900">
               {s.subject}
               {s.component === "PRACTICAL" && " Lab"}
               {s.batchScope !== "ALL" && <span className="ml-1 font-normal text-slate-500">{s.batchScope}</span>}

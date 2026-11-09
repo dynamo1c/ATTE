@@ -21,7 +21,7 @@ export default async function ParentHome() {
         <ul className="mb-6 grid gap-3 sm:grid-cols-2">
           {me.children.map((c) => (
             <li key={c.id}>
-              <Link href={`/parent/${c.id}`} className="block rounded-lg border border-slate-200 bg-white p-4 shadow-sm hover:border-blue-300">
+              <Link href={`/parent/${c.id}`} className="block rounded-md border border-slate-300 bg-white p-4 hover:border-blue-300">
                 <p className="font-medium text-slate-900">{c.name}</p>
                 <p className="text-sm text-slate-500">
                   <span className="font-mono">{c.regNo}</span> · {c.className ?? "Not in a class this term"}

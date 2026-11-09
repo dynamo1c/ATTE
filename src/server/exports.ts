@@ -6,7 +6,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { changedFields } from "@/lib/audit-diff";
-import { canViewAudit, canViewClass, canViewCompliance, canViewMessages } from "@/lib/auth/permissions";
+import { canViewAudit, canViewClass, canViewCompliance, canViewMarksAndLeave, canViewMessages } from "@/lib/auth/permissions";
 import { formatPercent, percent, type Standing, type Tally } from "@/lib/domain/attendance";
 import { formatDateShort, isIsoDate, todayIn } from "@/lib/domain/dates";
 import { formatEntry, formatMark, type MarkEntry } from "@/lib/domain/marks";
@@ -64,7 +64,7 @@ async function shortage(me: CurrentStaff, sp: Params): Promise<ExportResult> {
         title: f.level === "risk" ? `Students below ${r.warnPct}% in a subject` : `Students below ${r.minPct}% in a subject`,
         notes: [
           `${scope} · up to ${formatDateShort(r.to ?? today())} · rule: at least ${r.minPct}% in every subject (theory + lab together)`,
-          `${r.shortCount} below ${r.minPct}% of ${r.studentsCovered} students in ${r.classes.length} classes${r.unmarked ? ` · ${r.unmarked} classes not yet entered (not counted)` : ""}`,
+          `${r.shortCount} below ${r.minPct}% of ${r.studentsCovered} students in ${r.classes.length} classes`,
         ],
         header: ["Class", "Reg no", "Student", "Subjects", "Lowest subject %", "Overall %", "Must attend next", "Status"],
         rows: r.rows.map(({ cls, s, weak, worstPct, need }) => [
@@ -203,6 +203,7 @@ async function register(me: CurrentStaff, sp: Params): Promise<ExportResult> {
 }
 
 async function classMarks(me: CurrentStaff, sp: Params): Promise<ExportResult> {
+  if (!canViewMarksAndLeave(me.actor)) return forbidden("marks");
   const c = await classFor(me, sp);
   if ("error" in c) return c.error!;
   const [{ subjects, students }, settings] = await Promise.all([getClassMarks(c.cls.id), getSettings()]);

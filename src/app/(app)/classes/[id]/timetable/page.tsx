@@ -217,7 +217,7 @@ function DayRow({ day, slots, maxPeriod, editable }: { day: number; slots: SlotR
                 <div className="font-medium text-slate-900">
                   {s.kind === "ACTIVITY" ? "Activity" : s.subject}
                   {s.component === "PRACTICAL" && " Lab"}
-                  {s.batchScope !== "ALL" && <span className="ml-1 rounded bg-white px-1 text-[10px] text-slate-700">{s.batchScope}</span>}
+                  {s.batchScope !== "ALL" && <span className="ml-1 rounded bg-white px-1 text-[0.6875rem] text-slate-700">{s.batchScope}</span>}
                 </div>
                 {s.teachers && <div className="truncate text-slate-500">{s.teachers}</div>}
                 {s.room && <div className="text-slate-500">{s.room}</div>}

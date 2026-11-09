@@ -109,8 +109,9 @@ export async function loadClassAttendance(
       ORDER BY c.code`),
     () => db.execute<{ id: number; offering_id: number; component: SessionFact["component"]; batch_scope: SessionFact["batchScope"]; date: string; status: SessionFact["status"] }>(sql`
       SELECT cs.id, cs.offering_id, cs.component::text, cs.batch_scope::text, to_char(cs.date, 'YYYY-MM-DD') AS date, cs.status::text
-      FROM class_session cs JOIN course_offering o ON o.id = cs.offering_id
-      WHERE o.class_group_id = ${classId} AND cs.date BETWEEN ${from}::date AND ${to}::date AND cs.status IN ('HELD', 'SCHEDULED')`),
+      FROM class_session cs JOIN course_offering o ON o.id = cs.offering_id JOIN period p ON p.ordinal = cs.start_period
+      WHERE o.class_group_id = ${classId} AND cs.date BETWEEN ${from}::date AND ${to}::date
+        AND (cs.status = 'HELD' OR (cs.status = 'SCHEDULED' AND ${STARTED}))`),
     () => db.execute<{ student_id: number; reg_no: string; name: string; status: string; joined_on: string; left_on: string | null; batches: { batch: "B1" | "B2"; effectiveFrom: string }[] | null }>(sql`
       SELECT m.student_id, s.reg_no, s.name, s.status::text, to_char(m.joined_on, 'YYYY-MM-DD') AS joined_on, to_char(m.left_on, 'YYYY-MM-DD') AS left_on,
              (SELECT json_agg(json_build_object('batch', ba.batch, 'effectiveFrom', to_char(ba.effective_from, 'YYYY-MM-DD')))
@@ -194,6 +195,12 @@ export async function loadClassAttendance(
 }
 
 /** Whether a student still belongs on lists (left / dropped-out students are kept out of shortage lists). */
+/**
+ * A class period has started: an earlier day, or today from its start time (college time; every connection runs
+ * in Asia/Kolkata). Only started periods can be "not entered". Needs aliases cs (class_session) and p (period).
+ */
+export const STARTED = sql`(cs.date < CURRENT_DATE OR (cs.date = CURRENT_DATE AND p.starts_at <= LOCALTIME))`;
+
 export function isCurrent(s: Pick<StudentRow, "status" | "leftOn">) {
   return s.status !== "DROPPED" && s.status !== "ALUMNI" && s.leftOn === null;
 }

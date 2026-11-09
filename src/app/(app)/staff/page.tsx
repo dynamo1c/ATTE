@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
 import Link from "next/link";
 import { getDb } from "@/db/client";
-import { Badge, Card, Empty, Input, LinkButton, NoAccess, PageHeader, Select, Table, Td, Th, buttonClass } from "@/components/ui";
+import { FilterBar, FilterCheck, FilterSearch, FilterSelect } from "@/components/filters";
+import { Card, Empty, LinkButton, NoAccess, PageHeader, Table, Td, Th } from "@/components/ui";
 import { ROLE_LABEL, canAddStaff, canViewStaffList, type Role } from "@/lib/auth/permissions";
 import { formatIndianMobile } from "@/lib/domain/phone";
 import { requireStaff } from "@/server/current";
@@ -39,28 +40,20 @@ export default async function StaffPage(props: PageProps<"/staff">) {
     LIMIT 500
   `);
 
+  const active = Boolean(q || deptParam || showInactive);
+  const deptOptions = [...departments.map((d) => ({ value: String(d.id), label: d.code })), { value: "common", label: "Common pool" }];
+
   return (
     <>
-      <PageHeader title="Staff" subtitle={`${rows.length} shown`} actions={canAddStaff(me.actor) && <LinkButton href="/staff/new">Add staff</LinkButton>} />
+      <PageHeader section title="Staff" actions={canAddStaff(me.actor) && <LinkButton href="/staff/new">Add staff</LinkButton>} />
+      <FilterBar clearHref="/staff" active={active} count={`${rows.length} staff`}>
+        <FilterSearch value={q} placeholder="Name or phone" />
+        <FilterSelect name="dept" label="Department" value={deptParam} options={deptOptions} all="All departments" />
+        <FilterCheck name="inactive" label="Include inactive" checked={showInactive} />
+      </FilterBar>
       <Card>
-        <form method="get" className="mb-4 flex flex-wrap items-end gap-2">
-          <Input name="q" defaultValue={q} placeholder="Search name or phone" className="max-w-xs" />
-          <Select name="dept" defaultValue={deptParam} className="max-w-56">
-            <option value="">All departments</option>
-            {departments.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.code} — {d.name}
-              </option>
-            ))}
-            <option value="common">Common (Maths, EVS, Kannada…)</option>
-          </Select>
-          <label className="flex items-center gap-1.5 text-sm text-slate-600">
-            <input type="checkbox" name="inactive" value="1" defaultChecked={showInactive} /> Show inactive
-          </label>
-          <button className={buttonClass("secondary")}>Filter</button>
-        </form>
         {rows.length === 0 ? (
-          <Empty>No staff match.</Empty>
+          <Empty>{active ? "No staff match these filters." : "No staff yet."}</Empty>
         ) : (
           <Table>
             <thead>
@@ -74,25 +67,23 @@ export default async function StaffPage(props: PageProps<"/staff">) {
             </thead>
             <tbody>
               {rows.map((s) => (
-                <tr key={s.id} className={s.active ? "" : "opacity-60"}>
+                <tr key={s.id}>
                   <Td>
-                    <Link href={`/staff/${s.id}`} className="font-medium text-blue-700 hover:underline">
+                    <Link href={`/staff/${s.id}`} className={`font-medium hover:underline ${s.active ? "text-blue-700" : "text-slate-500 line-through"}`}>
                       {s.name}
                     </Link>
-                    {!s.active && <Badge tone="red">Inactive</Badge>}
+                    {!s.active && <span className="ml-2 text-sm text-slate-600">inactive</span>}
                   </Td>
-                  <Td className="tabular-nums">{formatIndianMobile(s.phone)}</Td>
-                  <Td>{s.dept ?? <span className="text-slate-400">Common</span>}</Td>
+                  <Td className="tabular-nums">
+                    <a href={`tel:${s.phone}`} className="text-slate-800 hover:underline">
+                      {formatIndianMobile(s.phone)}
+                    </a>
+                  </Td>
+                  <Td cell="status">
+                    <span className="code text-slate-700">{s.dept ?? "Common"}</span>
+                  </Td>
                   <Td>{s.designation}</Td>
-                  <Td>
-                    <div className="flex flex-wrap gap-1">
-                      {(s.roles ?? []).map((r) => (
-                        <Badge key={r} tone={r === "ADMIN" || r === "PRINCIPAL" ? "violet" : r === "HOD" ? "blue" : r === "CLASS_TEACHER" ? "green" : "slate"}>
-                          {ROLE_LABEL[r]}
-                        </Badge>
-                      ))}
-                    </div>
-                  </Td>
+                  <Td>{(s.roles ?? []).map((r) => ROLE_LABEL[r]).join(" · ")}</Td>
                 </tr>
               ))}
             </tbody>

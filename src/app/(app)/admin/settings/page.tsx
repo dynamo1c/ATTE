@@ -34,7 +34,7 @@ export default async function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" subtitle={canEdit ? "College-wide rules. Every change is recorded." : "View only — only the admin can change these."} />
+      <PageHeader section title="Settings" subtitle={canEdit ? "College-wide rules. Every change is recorded." : "View only — only the admin can change these."} />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Attendance & marks rules">
           <ActionForm action={saveSettings} className="space-y-4">
