@@ -19,7 +19,7 @@ export default async function ParentUpdatesPage() {
   return (
     <>
       <h1 className="mb-1 text-xl font-semibold text-slate-900">College updates · ಕಾಲೇಜಿನ ಪ್ರಕಟಣೆಗಳು</h1>
-      <p className="mb-4 text-sm text-slate-500">Notices from the college for your child&apos;s class. The same notices are sent on WhatsApp.</p>
+      <p className="mb-4 text-sm text-slate-500">{me.kind === "STUDENT" ? "Notices from the college for your class." : "Notices from the college for your child's class. The same notices are sent on WhatsApp."}</p>
       {updates.length === 0 ? (
         <Card>
           <Empty>No updates yet.</Empty>

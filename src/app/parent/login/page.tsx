@@ -8,7 +8,7 @@ import { CODE_TTL_MINUTES, maskPhone, MAX_CODE_TRIES, sha256 } from "@/lib/auth/
 import { startOverAction } from "@/server/parent-actions";
 import { CHALLENGE_COOKIE, DEMO_COOKIE, getCurrentParent } from "@/server/parent-session";
 import { DemoFill } from "@/components/demo-fill";
-import { demoParentLogin } from "@/server/demo";
+import { demoParentLogin, localStudentLogins } from "@/server/demo";
 import { RequestCodeForm, StudentLoginForm, VerifyCodeForm } from "./forms";
 
 export const metadata = { title: "Student & parent sign in · MEI Polytechnic" };
@@ -28,6 +28,7 @@ export default async function ParentLoginPage(props: PageProps<"/parent/login">)
     : [];
   const demoCode = pending ? jar.get(DEMO_COOKIE)?.value : undefined;
   const demoParent = pending || asStudent ? null : await demoParentLogin();
+  const localStudents = asStudent && !pending ? await localStudentLogins() : null;
   const tab = (active: boolean) =>
     `flex min-h-11 flex-1 items-center justify-center rounded-md text-sm font-medium ${active ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`;
 
@@ -71,6 +72,17 @@ export default async function ParentLoginPage(props: PageProps<"/parent/login">)
           <RequestCodeForm />
         )}
       </div>
+      {localStudents && localStudents.logins.length > 0 && (
+        <DemoFill
+          title="Test student logins (this laptop only)"
+          note={
+            localStudents.ready
+              ? `Tap a student to fill the form. First password: ${localStudents.password}. Only students who haven't set their own password are listed.`
+              : `Set Settings → Student sign-in to "${localStudents.password}" first, or these won't sign in.`
+          }
+          rows={localStudents.logins.map((s) => ({ label: s.name, detail: `${s.className} · ${s.regNo}`, values: { regNo: s.regNo, password: localStudents.password } }))}
+        />
+      )}
       {demoParent && (
         <DemoFill
           title="Demo parent (dummy data)"

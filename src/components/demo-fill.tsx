@@ -16,7 +16,7 @@ export function DemoFill({ title, note, rows }: { title: string; note?: string; 
         {note && <p className="px-2 pb-2 text-xs text-amber-900">{note}</p>}
         <ul>
           {rows.map((r) => (
-            <li key={r.label}>
+            <li key={`${r.label}|${r.detail}`}>
               <button type="button" onClick={() => fill(r.values)} className="flex w-full items-baseline justify-between gap-3 rounded px-2 py-1.5 text-left hover:bg-amber-100">
                 <span className="font-medium">{r.label}</span>
                 <span className="truncate text-xs tabular-nums text-amber-900">{r.detail}</span>

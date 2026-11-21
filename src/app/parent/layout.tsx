@@ -5,7 +5,7 @@ import { parentLogoutAction } from "@/server/parent-actions";
 import { getCurrentParent } from "@/server/parent-session";
 import { ParentNav } from "./parent-nav";
 
-export const metadata = { title: "Parent portal · MEI Polytechnic" };
+export const metadata = { title: "Student & parent portal · MEI Polytechnic" };
 
 export default async function ParentLayout({ children }: LayoutProps<"/parent">) {
   const me = await getCurrentParent();
@@ -42,7 +42,7 @@ export default async function ParentLayout({ children }: LayoutProps<"/parent">)
       {me && me.children.length > 0 && !me.mustChangePassword && (
         <div className="border-b border-slate-300 bg-white">
           <div className="mx-auto max-w-4xl px-4">
-            <ParentNav several={me.children.length > 1} />
+            <ParentNav several={me.children.length > 1} student={me.kind === "STUDENT"} />
           </div>
         </div>
       )}

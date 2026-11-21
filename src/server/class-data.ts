@@ -85,6 +85,8 @@ export interface SlotRow {
   batchScope: "ALL" | "B1" | "B2";
   room: string | null;
   subject: string | null;
+  /** Full subject name (for students and parents). */
+  subjectName: string | null;
   teachers: string | null;
 }
 
@@ -100,10 +102,11 @@ export async function listSlots(versionId: number): Promise<SlotRow[]> {
     batch_scope: "ALL" | "B1" | "B2";
     room: string | null;
     subject: string | null;
+    subject_name: string | null;
     teachers: string | null;
   }>(sql`
     SELECT ts.id, ts.weekday, ts.start_period, ts.end_period, ts.kind, ts.offering_id, ts.component, ts.batch_scope, ts.room,
-           c.short_name AS subject,
+           c.short_name AS subject, c.name AS subject_name,
            (SELECT string_agg(s.name, ', ' ORDER BY s.name) FROM teaching_assignment ta JOIN staff s ON s.id = ta.staff_id
              WHERE ta.offering_id = ts.offering_id AND ta.component = ts.component AND ta.batch_scope IN ('ALL', ts.batch_scope)) AS teachers
     FROM ${timetableSlot} ts
@@ -122,6 +125,7 @@ export async function listSlots(versionId: number): Promise<SlotRow[]> {
     batchScope: r.batch_scope,
     room: r.room,
     subject: r.subject,
+    subjectName: r.subject_name,
     teachers: r.teachers,
   }));
 }

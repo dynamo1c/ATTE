@@ -26,8 +26,8 @@ export default async function LoginPage(props: PageProps<"/login">) {
         <p className="mt-4 text-center text-xs text-slate-500">Forgot your password? Ask the college admin to reset it.</p>
         {demo && (
           <DemoFill
-            title="Demo logins (dummy data)"
-            note={`Tap a role to fill the form. Password for all: ${demo.password}`}
+            title={demo.local ? "Test logins (this laptop only)" : "Demo logins (dummy data)"}
+            note={`Tap a person to fill the form. Password for all: ${demo.password}`}
             rows={demo.logins.map((l) => ({ label: l.role, detail: `${l.name} · ${l.phone}`, values: { phone: l.phone, password: demo.password } }))}
           />
         )}
