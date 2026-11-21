@@ -31,6 +31,7 @@ import { loadContacts, prepare } from "@/server/notify/outbox";
 import { findSlotConflicts, planSessionsForDay, type SlotDef, type VersionDef } from "@/lib/domain/timetable";
 import { DEPARTMENTS, FIRST_NAMES_F, FIRST_NAMES_M, STAFF_TITLES, SUBJECTS, SURNAMES, type DeptCode, type SubjectDef } from "./catalog";
 import { hashPassword } from "@/lib/auth/password";
+import { SCHEME_DEFS } from "../schemes";
 import { createRng } from "./random";
 import { gridForSemester, parseGrid, type GridSlot } from "./timetables";
 
@@ -148,40 +149,7 @@ async function seed(tx: Tx, until: IsoDate) {
   const deptId = new Map(deptRows.map((d) => [d.code as DeptCode, d.id]));
 
   // --- Marks schemes (confirmed rules, docs/PLAN.md §7) ----------------------
-  const cie = (codes: [string, string, "THEORY" | "PRACTICAL"][]) => codes.map(([code, label, component]) => ({ code, label, component, isFinal: false, maxMarks: 50 }));
-  const MAIN_CIE = cie([
-    ["CIE_T1", "Theory test 1", "THEORY"],
-    ["CIE_T2", "Theory test 2", "THEORY"],
-    ["CIE_P1", "Practical test 1", "PRACTICAL"],
-    ["CIE_P2", "Practical test 2", "PRACTICAL"],
-    ["ACT", "Activity", "THEORY"],
-  ]);
-  const schemeDefs = {
-    MAIN_THEORY: {
-      name: "Main subject, theory final exam",
-      formula: { cieOutOf: 50, seeOutOf: 50 },
-      note: "CIE: 5 parts x 50 = 250, scaled to 50. Final theory exam /100 scaled to 50. Total /100.",
-      parts: [...MAIN_CIE, { code: "SEE", label: "Final exam (theory)", component: "THEORY", isFinal: true, maxMarks: 100 }],
-    },
-    MAIN_PRACTICAL: {
-      name: "Main subject, practical final exam",
-      formula: { cieOutOf: 50, seeOutOf: 50 },
-      note: "CIE: 5 parts x 50 = 250, scaled to 50. Final practical exam /100 scaled to 50. Total /100.",
-      parts: [...MAIN_CIE, { code: "SEE", label: "Final exam (practical)", component: "PRACTICAL", isFinal: true, maxMarks: 100 }],
-    },
-    MINOR: {
-      name: "Minor subject (English / Kannada / EVS), no final",
-      formula: { cieOutOf: 50, seeOutOf: null },
-      note: "CIE: 4 theory tests + activity = 250, scaled to 50. No final exam. [OPEN] result out of 50 or 100.",
-      parts: cie([
-        ["CIE_T1", "Theory test 1", "THEORY"],
-        ["CIE_T2", "Theory test 2", "THEORY"],
-        ["CIE_T3", "Theory test 3", "THEORY"],
-        ["CIE_T4", "Theory test 4", "THEORY"],
-        ["ACT", "Activity", "THEORY"],
-      ]),
-    },
-  } as const;
+  const schemeDefs = SCHEME_DEFS;
   type SchemeKey = keyof typeof schemeDefs;
   const schemeId = new Map<SchemeKey, number>();
   const schemeComponents = new Map<SchemeKey, { id: number; code: string; maxMarks: number; component: "THEORY" | "PRACTICAL" }[]>();
@@ -888,9 +856,11 @@ async function main() {
   const pool = createPool(url);
   const db = createDb(pool);
   try {
-    const existing = await db.select({ id: t.collegeSettings.id }).from(t.collegeSettings).limit(1);
+    const existing = await db.select({ id: t.collegeSettings.id, demo: t.collegeSettings.demoData }).from(t.collegeSettings).limit(1);
     if (existing.length > 0) {
       if (!reset) throw new Error("Database already has data. Use `npm run db:reset` to wipe and reseed (local only).");
+      // Never wipe real college data, even locally: only a database the seed itself filled may be reset.
+      if (!existing[0].demo) throw new Error("This database holds REAL data (demo_data is off). Refusing to wipe it. Point DATABASE_URL at the demo database to reset the demo.");
       assertLocalDatabase(url);
       await wipe(db);
     }

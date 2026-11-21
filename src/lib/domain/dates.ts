@@ -51,6 +51,11 @@ export function todayIn(timezone = "Asia/Kolkata", now = new Date()): IsoDate {
   return new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
+/** Current time in the college timezone as "HH:MM" (24-hour). */
+export function timeIn(timezone = "Asia/Kolkata", now = new Date()): string {
+  return now.toLocaleTimeString("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
 /** "Saturday, 31 October 2026" — formatted in UTC so the server timezone can't shift the day. */
 export function formatDateLong(date: IsoDate): string {
   return toUtc(date).toLocaleDateString("en-IN", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" });

@@ -166,6 +166,9 @@ export async function parentLogoutAction(): Promise<void> {
 /** Parents can stop non-urgent messages (DPDP). Shortage, absence and login codes still come. */
 export async function setOptOutAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const me = await requireParent();
+  // Students can't stop their parents' messages.
+  if (me.kind !== "PARENT" || !me.phone) return { ok: false, error: "Only a parent can change which messages they get." };
+  const phone = me.phone;
   const optOut = fd.get("optOut") === "yes";
   try {
     const db = getDb();
@@ -173,7 +176,7 @@ export async function setOptOutAction(_prev: ActionState, fd: FormData): Promise
       const changed = await tx
         .update(parentContact)
         .set({ optedOutAt: optOut ? new Date() : null })
-        .where(and(eq(parentContact.phone, me.phone), optOut ? isNull(parentContact.optedOutAt) : sql`${parentContact.optedOutAt} IS NOT NULL`))
+        .where(and(eq(parentContact.phone, phone), optOut ? isNull(parentContact.optedOutAt) : sql`${parentContact.optedOutAt} IS NOT NULL`))
         .returning({ id: parentContact.id });
       for (const c of changed) await audit(tx, { actorStaffId: null, action: optOut ? "PARENT_OPT_OUT" : "PARENT_OPT_IN", entity: "parent_contact", entityId: c.id });
     });

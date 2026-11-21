@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { classSession, courseOffering, course, teachingAssignment, timetableSlot, timetableVersion } from "@/db/schema";
-import { canManageClass } from "@/lib/auth/permissions";
+import { canEditTimetable, canManageClass } from "@/lib/auth/permissions";
 import { addDays, todayIn } from "@/lib/domain/dates";
 import { allowedComponents, findSlotConflicts, isVersionEditable, type SlotDef } from "@/lib/domain/timetable";
 import { date, int, oneOf, optionalInt, optionalText } from "@/lib/forms";
@@ -20,6 +20,14 @@ async function managedClass(me: CurrentStaff, classId: number) {
   const c = await getClass(classId);
   if (!c) throw new UserError("Class not found.");
   ensure(canManageClass(me.actor, c), "Only the HOD of this department or the admin can change this.");
+  return c;
+}
+
+/** Timetables: any teacher of the department may edit (decided 2026-11-21); subjects and teachers stay with the HOD. */
+async function timetableClass(me: CurrentStaff, classId: number) {
+  const c = await getClass(classId);
+  if (!c) throw new UserError("Class not found.");
+  ensure(canEditTimetable(me.actor, c), "Only this department's teachers, its HOD or the admin can change its timetable.");
   return c;
 }
 
@@ -104,7 +112,7 @@ export const removeAssignment = formAction(z.object({ assignmentId: int("Assignm
 async function editableVersion(me: CurrentStaff, versionId: number) {
   const [v] = await getDb().select().from(timetableVersion).where(eq(timetableVersion.id, versionId));
   if (!v) throw new UserError("Timetable version not found.");
-  const cls = await managedClass(me, v.classGroupId);
+  const cls = await timetableClass(me, v.classGroupId);
   const info = (await listVersions(cls.id)).find((x) => x.id === v.id)!;
   if (!isVersionEditable(v, todayIn(), info.sessions)) {
     throw new UserError("This timetable already has classes recorded. To change it, start a new version from a future date.");
@@ -115,7 +123,7 @@ async function editableVersion(me: CurrentStaff, versionId: number) {
 export const createVersion = formAction(
   z.object({ classId: int("Class"), effectiveFrom: date("Start date"), copyFrom: optionalInt(), note: optionalText(200) }),
   async ({ classId, effectiveFrom, copyFrom, note }, { me }) => {
-    const cls = await managedClass(me, classId);
+    const cls = await timetableClass(me, classId);
     const tomorrow = addDays(todayIn(), 1);
     if (effectiveFrom < tomorrow) throw new UserError("A new timetable must start tomorrow or later, so recorded classes keep their timetable.", { effectiveFrom: ["Tomorrow or later"] });
     const db = getDb();

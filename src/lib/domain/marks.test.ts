@@ -46,18 +46,30 @@ describe("computeSubjectResult", () => {
     expect(r.missing).toEqual(["CIE_T2", "CIE_P2", "ACT", "SEE"]);
   });
 
-  it("minor subject: no final, result out of 50", () => {
-    const r = computeSubjectResult(minor, marks({ CIE_T1: v(40), CIE_T2: v(40), CIE_T3: v(40), CIE_T4: v(40), ACT: v(50) }), { cieOutOf: 50, seeOutOf: null });
+  it("minor subject: 4 tests (200) scaled to 50 + activity /50 as is = /100, no final", () => {
+    const r = computeSubjectResult(minor, marks({ CIE_T1: v(40), CIE_T2: v(40), CIE_T3: v(40), CIE_T4: v(40), ACT: v(45) }), { cieOutOf: 100, seeOutOf: null, rawParts: ["ACT"] });
     expect(r.see).toBeNull();
-    expect(r.outOf).toBe(50);
-    expect(r.total).toBe(42);
+    expect(r.cie.scaled).toBe(85); // 160/200 × 50 = 40, + 45
+    expect(r.cie.obtained).toBe(205);
+    expect(r.total).toBe(85);
+    expect(r.outOf).toBe(100);
+    expect(r.cieOutOf).toBe(100);
     expect(r.complete).toBe(true);
   });
 
-  it("minor scaled to 100 if the college says so (data change only)", () => {
-    const r = computeSubjectResult(minor, marks({ CIE_T1: v(40), CIE_T2: v(40), CIE_T3: v(40), CIE_T4: v(40), ACT: v(50) }), { cieOutOf: 100, seeOutOf: null });
-    expect(r.total).toBe(84);
-    expect(r.outOf).toBe(100);
+  it("minor so far: tests only are stretched to /100; activity alone too; incomplete until all in", () => {
+    const tests = computeSubjectResult(minor, marks({ CIE_T1: v(30), CIE_T2: v(30) }), { cieOutOf: 100, seeOutOf: null, rawParts: ["ACT"] });
+    expect(tests.cie.scaled).toBeNull();
+    expect(tests.cie.scaledSoFar).toBe(60); // 60/100 → 30/50 → 60/100
+    expect(tests.missing).toEqual(["CIE_T3", "CIE_T4", "ACT"]);
+    const both = computeSubjectResult(minor, marks({ CIE_T1: v(30), CIE_T2: v(30), ACT: v(50) }), { cieOutOf: 100, seeOutOf: null, rawParts: ["ACT"] });
+    expect(both.cie.scaledSoFar).toBe(80); // (30 + 50) / 100 × 100
+    const ab = computeSubjectResult(minor, marks({ CIE_T1: v(50), CIE_T2: v(50), CIE_T3: v(50), CIE_T4: v(50), ACT: { value: null, flag: "AB" } }), { cieOutOf: 100, seeOutOf: null, rawParts: ["ACT"] });
+    expect(ab.total).toBe(50);
+  });
+
+  it("a raw part as big as the whole CIE is refused", () => {
+    expect(() => computeSubjectResult(minor, marks({}), { cieOutOf: 50, seeOutOf: null, rawParts: ["ACT"] })).toThrow();
   });
 
   it("sums half marks exactly", () => {
@@ -113,5 +125,6 @@ describe("isLowMark & parseFormula", () => {
     expect(parseFormula(null)).toEqual({ cieOutOf: 50, seeOutOf: 50 });
     expect(parseFormula({ cieOutOf: 50, seeOutOf: null })).toEqual({ cieOutOf: 50, seeOutOf: null });
     expect(parseFormula({ cieOutOf: -1, seeOutOf: "x" })).toEqual({ cieOutOf: 50, seeOutOf: null });
+    expect(parseFormula({ cieOutOf: 100, seeOutOf: null, rawParts: ["ACT", 3] })).toEqual({ cieOutOf: 100, seeOutOf: null, rawParts: ["ACT"] });
   });
 });

@@ -24,10 +24,11 @@ export default async function ParentChildPage(props: PageProps<"/parent/[student
     getDb()
       .select({ id: notification.id, trigger: notification.trigger, sentAt: notification.sentAt })
       .from(notification)
-      .where(and(eq(notification.studentId, child.id), eq(notification.phone, me.phone), eq(notification.status, "SENT"), ne(notification.trigger, "LOGIN_OTP")))
+      // A parent sees what reached their number; the student sees what was sent to any of their parents.
+      .where(and(eq(notification.studentId, child.id), me.phone ? eq(notification.phone, me.phone) : undefined, eq(notification.status, "SENT"), ne(notification.trigger, "LOGIN_OTP")))
       .orderBy(desc(notification.sentAt))
       .limit(10),
-    parentOptedOut(me.phone),
+    me.phone ? parentOptedOut(me.phone) : false,
   ]);
 
   return (
@@ -82,7 +83,8 @@ export default async function ParentChildPage(props: PageProps<"/parent/[student
             </ul>
           )}
         </Card>
-        <MessageSettings optedOut={optedOut} />
+        {/* Only parents choose their messages: a student can't switch them off (decided 2026-11-21). */}
+        {me.kind === "PARENT" && <MessageSettings optedOut={optedOut} />}
       </div>
     </>
   );

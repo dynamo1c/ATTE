@@ -33,7 +33,7 @@ export const STUDENT_COLUMNS = [
   { key: "gender", label: "Gender", aliases: ["Sex"], help: "Male, Female or Other. Optional.", example: "Female" },
   { key: "dob", label: "Date of birth", aliases: ["DOB", "Birth date"], help: "Day/month/year, e.g. 14/05/2008. Optional.", example: "14/05/2008" },
   { key: "lateral", label: "Lateral entry", aliases: ["Lateral"], help: "Yes for lateral-entry students. Blank = No.", example: "No" },
-  ...parentColumns(1, true),
+  ...parentColumns(1),
   ...parentColumns(2),
   ...parentColumns(3),
   { key: "consent", label: "Consent", aliases: ["Consent recorded", "Parent consent", "Consent method"], help: "How the parents agreed to get messages, e.g. “Signed admission form”. Blank = no consent: no messages are sent.", example: "Signed admission form" },
@@ -162,12 +162,13 @@ export function planStudents(file: readonly ReadRow[], ctx: StudentContext): Pla
         else contacts.push({ n, phone, relation, name: pname ?? null, language, whatsappOk });
       }
     }
-    if (!contacts.length && !r.errors.some((e) => e.startsWith("Parent"))) r.errors.push("No parent mobile: fill Parent 1 relation and mobile.");
 
     if (r.errors.length || !reg.ok || !regNo || !name || !semester || !batch || !classDept || lateral === undefined || gender === undefined || dob === undefined || consent === undefined) {
       plan.errors.push(...r.errors.map((message) => ({ line: row.line, message })));
       continue;
     }
+    // Students may come before their parents' numbers (a later import of the same sheet adds them).
+    if (!contacts.length && !existing?.contacts.length) plan.warnings.push({ line: row.line, message: `${regNo}: no parent mobile yet, so no messages can be sent for this student.` });
 
     const cls = ctx.classes.find((c) => c.departmentId === classDept && c.semester === semester);
     if (!cls) {
@@ -183,7 +184,7 @@ export function planStudents(file: readonly ReadRow[], ctx: StudentContext): Pla
       op.join = { classGroupId: cls.id, batch };
       op.addContacts = contacts.map(({ n: _n, ...c }) => c);
       changes.push(where, ...contacts.map((c) => `+ ${RELATION_NAME[c.relation]} ${c.phone.slice(3)}`));
-      if (!consent) plan.warnings.push({ line: row.line, message: `${regNo}: no consent recorded, so parents get no messages until it is.` });
+      if (!consent && contacts.length) plan.warnings.push({ line: row.line, message: `${regNo}: no consent recorded, so parents get no messages until it is.` });
       plan.ops.push(op);
       plan.items.push({ line: row.line, action: "create", label: `${regNo} ${name}`, changes });
       continue;

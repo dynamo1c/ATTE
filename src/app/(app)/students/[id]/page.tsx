@@ -13,7 +13,7 @@ import { getCurrentTerm, parseId } from "@/server/queries";
 import { canManageStudent, canViewStudent, getStudent } from "@/server/student-data";
 import { canViewMarksAndLeave, canViewMessages } from "@/lib/auth/permissions";
 import { StudentMessagesCard } from "./messages-card";
-import { addContact, changeBatch, removeContact, updateContact, updateStudentProfile } from "../actions";
+import { addContact, changeBatch, resetStudentPassword, removeContact, updateContact, updateStudentProfile } from "../actions";
 
 const RELATION = { FATHER: "Father", MOTHER: "Mother", GUARDIAN: "Guardian", OTHER: "Other" } as const;
 const LANGUAGE = { BOTH: "English + Kannada", KN: "Kannada", EN: "English" } as const;
@@ -122,6 +122,17 @@ export default async function StudentPage(props: PageProps<"/students/[id]">) {
               </Field>
               <SubmitButton variant="secondary" size="sm">
                 Change batch
+              </SubmitButton>
+            </ActionForm>
+          </Card>
+        )}
+        {canEdit && (
+          <Card title="Student sign-in">
+            <p className="mb-3 text-sm text-slate-600">Forgot their password? Reset it: they sign in with the college&apos;s first password and must set a new one.</p>
+            <ActionForm action={resetStudentPassword} confirm={`Reset ${s.name}'s password to the first password?`}>
+              <input type="hidden" name="studentId" value={s.id} />
+              <SubmitButton variant="secondary" size="sm">
+                Reset password
               </SubmitButton>
             </ActionForm>
           </Card>

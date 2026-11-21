@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { collegeSettings, leavePolicy, notificationSetting } from "@/db/schema";
 import { canManageSettings } from "@/lib/auth/permissions";
+import { hashPassword, passwordProblem } from "@/lib/auth/password";
 import { checkbox, decimal, int, oneOf, text } from "@/lib/forms";
 import { CONFIGURABLE_TRIGGERS } from "@/lib/notify/rules";
 import { formAction, UserError } from "@/server/action";
@@ -58,6 +59,23 @@ export const saveLeavePolicy = formAction(leaveSchema, async (input, { me }) => 
   });
   revalidatePath("/admin/settings");
   return { ok: true, message: "Leave rules saved. Attendance percentages use them from now on." };
+});
+
+/** The one first password every student uses until they set their own (decided 2026-11-21). Empty = student sign-in off. */
+export const saveStudentDefaultPassword = formAction(z.object({ password: z.string().max(100), off: checkbox() }), async ({ password, off }, { me }) => {
+  ensure(canManageSettings(me.actor));
+  if (!off) {
+    const problem = passwordProblem(password);
+    if (problem) throw new UserError(problem, { password: [problem] });
+  }
+  const hash = off ? null : await hashPassword(password);
+  await getDb().transaction(async (tx) => {
+    await tx.update(collegeSettings).set({ studentDefaultPasswordHash: hash, updatedAt: new Date() }).where(eq(collegeSettings.id, 1));
+    // The password itself is never logged.
+    await audit(tx, { actorStaffId: me.id, action: off ? "STUDENT_LOGIN_OFF" : "STUDENT_DEFAULT_PASSWORD_SET", entity: "college_settings", entityId: 1 });
+  });
+  revalidatePath("/admin/settings");
+  return { ok: true, message: off ? "Student sign-in is off. Students who set their own password can still sign in." : "Saved. New students sign in with this password and must change it at once." };
 });
 
 const messageSchema = z.object(Object.fromEntries(CONFIGURABLE_TRIGGERS.map((t) => [t, checkbox()])) as Record<(typeof CONFIGURABLE_TRIGGERS)[number], ReturnType<typeof checkbox>>);

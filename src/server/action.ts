@@ -19,6 +19,7 @@ export class UserError extends Error {
 /** Friendly messages for database constraint names (see src/db/schema.ts). */
 const CONSTRAINT_MESSAGES: Record<string, string> = {
   staff_phone_unique: "Another staff member already uses this phone number.",
+  day_end_class_date: "The day was already ended early for one of these classes. Refresh to see it.",
   department_code_unique: "A department with this code already exists.",
   course_dept_code: "This department already has a subject with this code.",
   staff_leave_no_overlap: "You already have leave (waiting or approved) on some of these days. Cancel that one first.",

@@ -10,9 +10,10 @@
  */
 import { and, asc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { calendarDay, classGroup, classSession, term, timetableSlot, timetableVersion } from "@/db/schema";
+import { calendarDay, classGroup, classSession, dayEnd, term, timetableSlot, timetableVersion } from "@/db/schema";
 import { resolveDay, type CalendarEntry } from "@/lib/domain/calendar";
 import { dateRange, type IsoDate } from "@/lib/domain/dates";
+import { dayEndIndex, dayEndReasonPrefix, stopsSession } from "@/lib/domain/day-end";
 import { planSessionsForDay, type VersionDef } from "@/lib/domain/timetable";
 
 /**
@@ -53,6 +54,14 @@ export async function generateSessions(db: Db, opts: { classIds?: number[]; unti
     await db.select().from(calendarDay).where(and(gte(calendarDay.date, minStart), lte(calendarDay.date, opts.until)))
   ).map((e) => ({ date: e.date, type: e.type, followsWeekday: e.followsWeekday, departmentId: e.departmentId, classGroupId: e.classGroupId, note: e.note }));
 
+  // A day ended early: classes from that period are created already cancelled (undo restores them like the rest).
+  const ended = dayEndIndex(
+    await db
+      .select({ id: dayEnd.id, classGroupId: dayEnd.classGroupId, date: dayEnd.date, fromPeriod: dayEnd.fromPeriod, note: dayEnd.note })
+      .from(dayEnd)
+      .where(and(inArray(dayEnd.classGroupId, classes.map((c) => c.id)), gte(dayEnd.date, minStart), lte(dayEnd.date, opts.until))),
+  );
+
   let created = 0;
   for (const c of classes) {
     const to = c.endsOn < opts.until ? c.endsOn : opts.until;
@@ -72,7 +81,14 @@ export async function generateSessions(db: Db, opts: { classIds?: number[]; unti
     for (let i = 0; i < missing.length; i += 1000) {
       const rows = await db
         .insert(classSession)
-        .values(missing.slice(i, i + 1000).map((p) => ({ ...p, source: "TIMETABLE" as const, status: "SCHEDULED" as const })))
+        .values(
+          missing.slice(i, i + 1000).map((p) => {
+            const end = ended(c.id, p.date);
+            return stopsSession(end?.fromPeriod, p.startPeriod)
+              ? { ...p, source: "TIMETABLE" as const, status: "CANCELLED" as const, statusReason: `${dayEndReasonPrefix(end!.id)} ${end!.note ?? "no more classes today"}` }
+              : { ...p, source: "TIMETABLE" as const, status: "SCHEDULED" as const };
+          }),
+        )
         .onConflictDoNothing({ target: [classSession.slotId, classSession.date] })
         .returning({ id: classSession.id });
       created += rows.length;

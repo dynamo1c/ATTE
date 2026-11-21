@@ -151,6 +151,8 @@ If the phone can't open it: check both are on the same network, and that the fir
 | `npm run sessions:generate` | Create today's classes from timetables (run nightly, see below) |
 | `npm run notify:run` | Queue due parent messages and send queued ones (every 15 min, see below) |
 | `npm run db:backup` | Back up the database to `backups/` (nightly, see below) |
+| `npm run db:setup -- <setup.json>` | First-time setup of a real (empty, migrated) database: college, periods, term + classes, departments, marks schemes, first admin |
+| `npm run db:import -- <kind> <file> [--joined/--from date] [--apply]` | Import staff / subjects / students / timetable from .xlsx or .csv with the same checks as the import screen; nothing is saved without `--apply` |
 | `npm run db:restore-check` | Restore the newest backup into a scratch database and compare (weekly) |
 | `npm run load-test -- <url> <users> <seconds>` | Load test a running server with the dummy college |
 
@@ -175,6 +177,8 @@ Messages are rows in the `notification` table (the outbox), written in the same 
 
 ## Running it for real (checklist)
 
+- **Demo vs real locally:** `DATABASE_URL` is the database the app uses; `TEST_DATABASE_URL` points the database tests at the seeded demo. `db:reset` refuses to wipe a database with real data (`demo_data` off). To reset the demo, run it with `DATABASE_URL` set to the demo database.
+- **Fresh real database:** `npm run db:migrate`, then `npm run db:setup -- setup.json` (see `src/db/setup.ts` for the fields; `demo_data` stays off), then `db:import` staff, subjects and students (parents may come later in the same student sheet). Real data files never go in git.
 - **Behind a reverse proxy with HTTPS** (Caddy, nginx or IIS) in front of `npm run build && npm start`. Set `TRUSTED_PROXY_HOPS` to the number of proxies (default 1): the sign-in rate limits use the IP the proxy saw, and a visitor can't fake it. Leave `ALLOW_HTTP_COOKIES` and `PARENT_OTP_DEMO` empty.
 - **Scheduled jobs:** `sessions:generate` nightly, `notify:run` every 15 minutes, `db:backup` nightly, `db:restore-check` weekly.
 - **Backups off the machine:** set `BACKUP_COPY_DIR` to a OneDrive / Google Drive synced folder or an external disk. A backup only on the server is lost with the server. Backups contain student data: keep that folder private.

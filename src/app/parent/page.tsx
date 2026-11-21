@@ -8,7 +8,7 @@ export default async function ParentHome() {
   const me = await requireParent();
   // Message links point here; one child → straight to their page.
   if (me.children.length === 1) redirect(`/parent/${me.children[0].id}`);
-  const optedOut = await parentOptedOut(me.phone);
+  const optedOut = me.phone ? await parentOptedOut(me.phone) : false;
 
   return (
     <>
@@ -32,7 +32,7 @@ export default async function ParentHome() {
           ))}
         </ul>
       )}
-      {me.children.length > 0 && <MessageSettings optedOut={optedOut} />}
+      {me.kind === "PARENT" && me.children.length > 0 && <MessageSettings optedOut={optedOut} />}
     </>
   );
 }

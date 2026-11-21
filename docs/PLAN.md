@@ -174,7 +174,7 @@ Confirmed by a lecturer (2026-11-01). Each semester has 5 subjects of three kind
 |---|---|---|---|
 | Main subject, practical final (2 per sem) | Theory test 1, theory test 2, practical test 1, practical test 2, activity: **5 × 50 = 250** | Practical exam /100 | CIE /50 + SEE /50 = **/100** |
 | Main subject, theory final (2 per sem) | Same 5 × 50 = 250 | Theory exam /100 | CIE /50 + SEE /50 = **/100** |
-| Minor (English / Kannada / EVS) | Theory tests 1–4 + activity: **5 × 50 = 250** | **None** | **[OPEN]** /50 (internal only) or scaled to /100 — shown /50 until confirmed |
+| Minor (English / Kannada / EVS) | Theory tests 1–4 (**200, scaled to 50**) + activity **/50 added as is** | **None** | **/100** (confirmed 2026-11-10) |
 
 - **CIE /50 = (sum of the 5 marks) ÷ 250 × 50.** Example: 210/250 → 42.
 - **SEE /50 = SEE /100 ÷ 2.** Example: 75/100 → 37.5.
@@ -193,9 +193,9 @@ Confirmed by a lecturer (2026-11-01). Each semester has 5 subjects of three kind
 | Theory-only (EVS, Kannada, English) | 4 theory tests | **[OPEN]** final? |
 | Specialization (Sem V) | **[OPEN]** | **[OPEN]** |
 
-- Max marks per assessment: **[OPEN]**.
-- **Internal total formula: [OPEN]** (average / best of / scaled). Designed as a configurable formula per scheme so the answer plugs in without code changes. Formula engine supports: sum, average, best-N-of-M, scale-to-X, rounding rule.
-- **SEE ownership: [OPEN].** If DTE conducts the finals, the college only enters results afterward. Pass/fail rules come from DTE.
+- Max marks per assessment: every test and the activity **/50**, the final exam **/100** (confirmed 2026-11-10).
+- **Internal total formula (confirmed 2026-11-10):** main subjects: all 5 parts summed (250) and scaled to 50. Minor: tests scaled to 50 plus the activity as is (`rawParts` in the scheme formula).
+- **SEE ownership:** college staff enter the final exam marks (confirmed).
 - Attendance does **not** add to marks (confirmed).
 - Mark values: number, `AB` (absent for test), `MP` (malpractice). Entry by faculty assigned to that component. Bulk entry grid + Excel upload.
 - Workflow (decided 2026-11-07, no HOD approval): the subject teacher enters and saves (parents see nothing), then presses **Done – show to parents** once everyone has a mark, AB or MP; marks stay editable afterwards (parents see the correction, no new message; every change audited). HOD and admin can do the same.
@@ -371,6 +371,13 @@ substitutes, class teacher's My class page, per-notice leave outcome (migration 
 - WhatsApp: clear messages for Meta's common errors (24-hour window, number not on the test list, expired token), admin "send a test WhatsApp", and real sending to every number is refused while the dummy data is loaded (`college_settings.demo_data`).
 - Subjects: one subject per (department, code), so shared courses like Maths 25SC11I exist once per department; import matches on department + code.
 - Dummy data: real C-25 subjects for CS, EC, ME, EE Sem 1/3 (docs/c25-subjects.md); CE, EI, Cloud Computing and non-CS Sem 5 stay placeholders. Office accounts, staff leave history, college updates with sent messages, demo login hints on both sign-in pages (dummy data only), `DEMO_PARENT_PHONE` to put your own number on the demo guardian.
+
+**Progress:** CS pilot features (2026-11-21).
+
+- End the day early (`day_end`, migration 0011): a department's teacher, HOD or admin stops the rest of today's classes from a chosen period for some or all of the department's classes (Attendance → Day grid, today only). Not-taken classes are cancelled ("Day ended early #id:"), taken ones kept, planning creates later ones already cancelled, other departments untouched. Undo the same day (HOD, admin or whoever pressed it) restores them exactly; refused if a holiday/exam was set for today since.
+- Timetables: any teacher of the department may create versions and edit periods (`canEditTimetable`); subjects and teacher assignments stay with the HOD.
+- Student portal (migration 0012): students sign in at /parent/login (Student tab) with register number + the college's first password (Settings → Student sign-in), must set their own at once; the default then stops working for them. Same pages as parents; students can't change the parents' message choice. Staff reset a forgotten password on the student page (back to the first password). Parent-code reset comes with WhatsApp.
+- Real data is the local app (`DATABASE_URL` → real database); DB tests use `TEST_DATABASE_URL` (demo); the seed refuses to wipe a database whose `demo_data` is off.
 
 **Progress:** Phase 10 in progress (2026-11-02).
 

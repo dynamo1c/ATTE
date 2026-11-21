@@ -6,7 +6,7 @@ import { canManageSettings, overseesCollege } from "@/lib/auth/permissions";
 import { requireStaff } from "@/server/current";
 import { CONFIGURABLE_TRIGGERS, TRIGGER_LABEL } from "@/lib/notify/rules";
 import { loadTriggerSettings } from "@/server/notify/outbox";
-import { saveLeavePolicy, saveMessageSettings, saveSettings } from "./actions";
+import { saveLeavePolicy, saveMessageSettings, saveSettings, saveStudentDefaultPassword } from "./actions";
 
 export const metadata = { title: "Settings · MEI Attendance" };
 
@@ -86,6 +86,24 @@ export default async function SettingsPage() {
             </fieldset>
             {canEdit && <SubmitButton>Save leave rules</SubmitButton>}
           </ActionForm>
+        </Card>
+
+        <Card title="Student sign-in">
+          <p className="mb-4 text-sm text-slate-600">
+            Students sign in at the parent portal with their register number and this first password. They must set their own at once; after that this password no longer works for them.{" "}
+            {s.studentDefaultPasswordHash ? <span className="font-medium text-green-800">Student sign-in is on.</span> : <span className="font-medium text-amber-800">Student sign-in is off.</span>}
+          </p>
+          {canEdit && (
+            <ActionForm action={saveStudentDefaultPassword} resetOnSuccess className="space-y-3">
+              <Field label={s.studentDefaultPasswordHash ? "Change the first password" : "First password for students"} name="password" hint="At least 8 characters, letters and numbers. Tell students in class; it is not shown again.">
+                <Input id="password" name="password" type="text" autoComplete="off" className="w-64" />
+              </Field>
+              <label className="flex items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" name="off" className="size-4" /> Turn student sign-in off instead
+              </label>
+              <SubmitButton>Save</SubmitButton>
+            </ActionForm>
+          )}
         </Card>
 
         <Card title="Messages to parents">

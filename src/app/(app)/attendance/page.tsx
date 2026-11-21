@@ -5,7 +5,7 @@ import { DayTimetable } from "@/components/day-timetable";
 import { FilterForm } from "@/components/filters";
 import { Badge, Card, Empty, Input, PageHeader, Select, Table, Tabs, Td, Th, buttonClass, Chevron, StatusCell } from "@/components/ui";
 import { coverDepartmentIds, hodDepartmentIds, isAdmin } from "@/lib/auth/permissions";
-import { addDays, formatDateLong, formatDateShort, isIsoDate, todayIn } from "@/lib/domain/dates";
+import { addDays, formatDateLong, formatDateShort, isIsoDate, timeIn, todayIn } from "@/lib/domain/dates";
 import { lockState } from "@/lib/domain/marking";
 import { generateSessions } from "@/server/generate-sessions";
 import { listSessions, markableClassIds, SESSION_LIST_LIMIT } from "@/server/attendance-data";
@@ -13,13 +13,12 @@ import { requireStaff } from "@/server/current";
 import { listPeriods } from "@/server/class-data";
 import { departmentDay } from "@/server/department-day";
 import { getCurrentTerm, getSettings, listClasses, listDepartments } from "@/server/queries";
+import { DayEndPanel } from "./day-end-panel";
 
 export const metadata = { title: "Attendance · MEI Attendance" };
 
 const VIEWS = { timetable: "Day grid", today: "Today", pending: "Not entered", date: "Pick a day" } as const;
 
-/** Current time in college time as "HH:MM", to tell a class that is due from one that hasn't started. */
-const nowHHMM = () => new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false });
 
 export default async function AttendancePage(props: PageProps<"/attendance">) {
   const me = await requireStaff();
@@ -39,7 +38,7 @@ export default async function AttendancePage(props: PageProps<"/attendance">) {
   await generateSessions(getDb(), { classIds: classIds ?? undefined, until: today, reuse: true });
 
   const settings = await getSettings();
-  const now = nowHHMM();
+  const now = timeIn();
   // Not entered: everything this term, so nothing older quietly drops off the list (the dashboard counts the same).
   const term = await getCurrentTerm();
   const range = view === "pending" ? { from: term?.startsOn ?? addDays(today, -45), to: today } : view === "date" ? { from: day, to: day } : { from: today, to: today };
@@ -149,6 +148,9 @@ export default async function AttendancePage(props: PageProps<"/attendance">) {
               Your subject
             </span>
           </p>
+          {grid.dept && grid.classes.length > 0 && day === today && (
+            <DayEndPanel actor={me.actor} departmentId={grid.dept.id} classes={grid.classes} periods={grid.periods} now={now} today={today} />
+          )}
           {!grid.dept || grid.classes.length === 0 ? (
             <Card>
               <Empty>No classes in this department this term.</Empty>

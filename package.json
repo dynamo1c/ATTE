@@ -20,7 +20,9 @@
     "db:restore-check": "tsx src/db/backup.ts restore-check",
     "sessions:generate": "tsx src/db/generate-sessions-cli.ts",
     "notify:run": "tsx src/server/notify/cli.ts",
-    "load-test": "tsx tests/load/run.ts"
+    "load-test": "tsx tests/load/run.ts",
+    "db:setup": "tsx src/db/setup.ts",
+    "db:import": "tsx --conditions=react-server src/db/import-cli.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

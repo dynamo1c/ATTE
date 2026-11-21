@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { and, eq, gt, isNull, lt } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -8,12 +9,13 @@ import { startOverAction } from "@/server/parent-actions";
 import { CHALLENGE_COOKIE, DEMO_COOKIE, getCurrentParent } from "@/server/parent-session";
 import { DemoFill } from "@/components/demo-fill";
 import { demoParentLogin } from "@/server/demo";
-import { RequestCodeForm, VerifyCodeForm } from "./forms";
+import { RequestCodeForm, StudentLoginForm, VerifyCodeForm } from "./forms";
 
-export const metadata = { title: "Parent sign in · MEI Polytechnic" };
+export const metadata = { title: "Student & parent sign in · MEI Polytechnic" };
 
-export default async function ParentLoginPage() {
+export default async function ParentLoginPage(props: PageProps<"/parent/login">) {
   if (await getCurrentParent()) redirect("/parent");
+  const asStudent = (await props.searchParams).who === "student";
   const jar = await cookies();
   const challenge = jar.get(CHALLENGE_COOKIE)?.value;
   // A live challenge → step 2. The row only tells us the phone to show (masked), never whether it matched.
@@ -25,16 +27,30 @@ export default async function ParentLoginPage() {
         .limit(1)
     : [];
   const demoCode = pending ? jar.get(DEMO_COOKIE)?.value : undefined;
-  const demoParent = pending ? null : await demoParentLogin();
+  const demoParent = pending || asStudent ? null : await demoParentLogin();
+  const tab = (active: boolean) =>
+    `flex min-h-11 flex-1 items-center justify-center rounded-md text-sm font-medium ${active ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`;
 
   return (
     <div className="mx-auto max-w-sm">
       <div className="mb-5 text-center">
-        <h1 className="text-2xl font-semibold text-slate-900">Parent sign in</h1>
-        <p className="mt-1 text-sm text-slate-500">See your child&apos;s attendance and marks · ಹಾಜರಾತಿ ಮತ್ತು ಅಂಕಗಳು</p>
+        <h1 className="text-2xl font-semibold text-slate-900">{asStudent ? "Student sign in" : "Parent sign in"}</h1>
+        <p className="mt-1 text-sm text-slate-500">{asStudent ? "Your timetable, attendance and marks" : "See your child's attendance and marks"} · ಹಾಜರಾತಿ ಮತ್ತು ಅಂಕಗಳು</p>
       </div>
+      {!pending && (
+        <nav aria-label="Who is signing in" className="mb-3 flex gap-1 rounded-lg bg-slate-200 p-1">
+          <Link href="/parent/login?who=student" aria-current={asStudent ? "page" : undefined} className={tab(asStudent)}>
+            Student
+          </Link>
+          <Link href="/parent/login" aria-current={asStudent ? undefined : "page"} className={tab(!asStudent)}>
+            Parent
+          </Link>
+        </nav>
+      )}
       <div className="rounded-md border border-slate-300 bg-white p-6">
-        {pending ? (
+        {asStudent && !pending ? (
+          <StudentLoginForm />
+        ) : pending ? (
           <>
             <p className="mb-4 text-sm text-slate-700">
               If the register number and mobile number match our records, a code has been sent on WhatsApp (or SMS) to <span className="font-medium">{maskPhone(pending.phone)}</span>. It is valid for {CODE_TTL_MINUTES} minutes.
@@ -63,7 +79,7 @@ export default async function ParentLoginPage() {
         />
       )}
       <p className="mt-4 text-center text-xs text-slate-500">
-        Only numbers registered with the college can sign in. To add or change your number, contact the class teacher.
+        {asStudent ? "Forgot your password? Ask your class teacher to reset it." : "Only numbers registered with the college can sign in. To add or change your number, contact the class teacher."}
       </p>
       <p className="mt-2 text-center text-xs text-slate-500">
         College staff? <a href="/login" className="text-blue-700 hover:underline">Staff sign in</a>

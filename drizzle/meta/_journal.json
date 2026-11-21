@@ -78,6 +78,20 @@
       "when": 1794044311386,
       "tag": "0010_marks_no_approval",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795274906388,
+      "tag": "0011_day_end",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795275357309,
+      "tag": "0012_student_portal",
+      "breakpoints": true
     }
   ]
 }

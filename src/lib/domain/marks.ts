@@ -5,6 +5,8 @@
  * - CIE: every internal part (tests + activity) is summed and scaled: obtained ÷ total max × 50.
  * - SEE: the final exam out of 100 is scaled to 50.
  * - Total = CIE (scaled) + SEE (scaled). Minor subjects have no SEE.
+ * - Minor subjects (confirmed 2026-11-10): the 4 tests (200) are scaled to 50 and the activity (/50) is
+ *   added as is, so CIE is out of 100. Stored as `rawParts: ["ACT"]` with `cieOutOf: 100`.
  * - Decimals are kept (no rounding). AB (absent) and MP (malpractice) count as 0.
  * - A part that is not entered yet is NOT zero: the result is "incomplete" until every part is in.
  *
@@ -22,8 +24,10 @@ export interface SchemePart {
 
 /** Stored per scheme (assessment_scheme.formula). */
 export interface Formula {
-  /** CIE is scaled to this (50). */
+  /** CIE is out of this (50; 100 for minor subjects). */
   cieOutOf: number;
+  /** CIE parts added as they are, not scaled; the other CIE parts are scaled to cieOutOf minus their max. */
+  rawParts?: string[];
   /** SEE is scaled to this (50); null when the subject has no final exam. */
   seeOutOf: number | null;
 }
@@ -36,7 +40,8 @@ export function parseFormula(raw: unknown): Formula {
   const f = raw as Partial<Formula> | null;
   const cie = typeof f?.cieOutOf === "number" && f.cieOutOf > 0 ? f.cieOutOf : DEFAULT_FORMULA.cieOutOf;
   const see = f && "seeOutOf" in f ? (typeof f.seeOutOf === "number" && f.seeOutOf > 0 ? f.seeOutOf : null) : DEFAULT_FORMULA.seeOutOf;
-  return { cieOutOf: cie, seeOutOf: see };
+  const rawParts = Array.isArray(f?.rawParts) ? f.rawParts.filter((c): c is string => typeof c === "string") : [];
+  return rawParts.length > 0 ? { cieOutOf: cie, seeOutOf: see, rawParts } : { cieOutOf: cie, seeOutOf: see };
 }
 
 const hundredths = (n: number) => Math.round(n * 100);
@@ -86,6 +91,32 @@ function partResult(parts: readonly SchemePart[], marks: ReadonlyMap<string, Mar
   };
 }
 
+/** CIE: scaled parts scaled to (cieOutOf − raw max), raw parts added as they are. */
+function cieResult(parts: readonly SchemePart[], marks: ReadonlyMap<string, MarkEntry>, formula: Formula): PartResult {
+  const rawCodes = new Set(formula.rawParts ?? []);
+  const raw = parts.filter((p) => rawCodes.has(p.code));
+  if (raw.length === 0) return partResult(parts, marks, formula.cieOutOf);
+  const rawMax = raw.reduce((sum, p) => sum + hundredths(p.maxMarks), 0) / 100;
+  const scaledOutOf = formula.cieOutOf - rawMax;
+  if (scaledOutOf <= 0) throw new Error(`Marks scheme: raw parts (${rawMax}) must be less than CIE out of ${formula.cieOutOf}.`);
+  const a = partResult(parts.filter((p) => !rawCodes.has(p.code)), marks, scaledOutOf);
+  const b = partResult(raw, marks, rawMax);
+  // So far: project each group that has entries, then stretch to the full CIE (e.g. tests only: 30/50 → 60/100).
+  const groups = [ [a, scaledOutOf], [b, rawMax] ] as const;
+  const seen = groups.filter(([g]) => g.scaledSoFar !== null);
+  const seenOutOf = seen.reduce((sum, [, o]) => sum + o, 0);
+  const soFar = seen.length === 0 ? null : (seen.reduce((sum, [g]) => sum + g.scaledSoFar!, 0) * formula.cieOutOf) / seenOutOf;
+  return {
+    obtained: (hundredths(a.obtained) + hundredths(b.obtained)) / 100,
+    enteredMax: (hundredths(a.enteredMax) + hundredths(b.enteredMax)) / 100,
+    totalMax: (hundredths(a.totalMax) + hundredths(b.totalMax)) / 100,
+    entered: a.entered + b.entered,
+    parts: a.parts + b.parts,
+    scaled: a.scaled !== null && b.scaled !== null ? a.scaled + b.scaled : null,
+    scaledSoFar: soFar,
+  };
+}
+
 export interface SubjectResult {
   cie: PartResult;
   /** Null when the subject has no final exam. */
@@ -105,7 +136,7 @@ export function computeSubjectResult(parts: readonly SchemePart[], marks: Readon
   const ciePartsList = parts.filter((p) => !p.isFinal);
   const seeParts = parts.filter((p) => p.isFinal);
   const hasSee = formula.seeOutOf !== null && seeParts.length > 0;
-  const cie = partResult(ciePartsList, marks, formula.cieOutOf);
+  const cie = cieResult(ciePartsList, marks, formula);
   const see = hasSee ? partResult(seeParts, marks, formula.seeOutOf!) : null;
   const counted = hasSee ? parts : ciePartsList;
   const missing = counted.filter((p) => !marks.has(p.code)).map((p) => p.code);

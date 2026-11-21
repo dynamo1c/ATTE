@@ -9,6 +9,9 @@ import {
   canViewClassStatus,
   coverDepartmentIds,
   canEditCalendar,
+  canEditTimetable,
+  canEndDay,
+  canUndoDayEnd,
   canEditLockedAttendance,
   canEnterMarks,
   canMarkSession,
@@ -264,6 +267,43 @@ describe("permissions", () => {
     expect(canViewCompliance(hodCs)).toBe(true);
     expect(canViewCompliance(classTeacher)).toBe(false);
     expect(canViewCompliance(faculty)).toBe(false);
+  });
+});
+
+describe("end the day early and timetables (department teachers)", () => {
+  const cs = 1;
+  const ee = 2;
+  const teacherCs = actor([g("FACULTY", cs)]);
+  const hod = actor([g("FACULTY", cs), g("HOD", cs)]);
+  const pool = actor([g("FACULTY")], [10]); // common-pool teacher (Kannada) teaching a CS class
+  const boss = actor([g("ADMIN")]);
+  const head = actor([g("PRINCIPAL")]);
+
+  it("its own department's teachers, HOD and the admin can end the day; nobody else", () => {
+    expect(canEndDay(teacherCs, cs)).toBe(true);
+    expect(canEndDay(hod, cs)).toBe(true);
+    expect(canEndDay(boss, cs)).toBe(true);
+    expect(canEndDay(teacherCs, ee)).toBe(false);
+    expect(canEndDay(pool, cs)).toBe(false);
+    expect(canEndDay(head, cs)).toBe(false);
+  });
+
+  it("undo: the HOD, the admin, or whoever pressed it", () => {
+    expect(canUndoDayEnd(hod, cs, 99)).toBe(true);
+    expect(canUndoDayEnd(boss, cs, 99)).toBe(true);
+    expect(canUndoDayEnd(teacherCs, cs, 1)).toBe(true); // staffId 1 pressed it
+    expect(canUndoDayEnd(teacherCs, cs, 99)).toBe(false);
+    expect(canUndoDayEnd(hod, ee, 99)).toBe(false);
+  });
+
+  it("timetables: any teacher of the department, not other departments or the principal", () => {
+    const csClass = { id: 10, departmentId: cs };
+    expect(canEditTimetable(teacherCs, csClass)).toBe(true);
+    expect(canEditTimetable(hod, csClass)).toBe(true);
+    expect(canEditTimetable(boss, csClass)).toBe(true);
+    expect(canEditTimetable(actor([g("FACULTY", ee)]), csClass)).toBe(false);
+    expect(canEditTimetable(pool, csClass)).toBe(false);
+    expect(canEditTimetable(head, csClass)).toBe(false);
   });
 });
 

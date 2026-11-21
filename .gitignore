@@ -43,3 +43,7 @@ next-env.d.ts
 
 # database backups (never commit: they contain student data)
 /backups/
+
+# Real college data (names, phone numbers): never commit, the repo is public
+/THE information/
+/CS teacher india.txt

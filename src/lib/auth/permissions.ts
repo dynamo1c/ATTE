@@ -136,6 +136,21 @@ export function isDepartmentFaculty(a: Actor, departmentId: number) {
   return hodDepartmentIds(a).includes(departmentId) || a.grants.some((g) => g.role === "FACULTY" && g.departmentId === departmentId);
 }
 
+/** End the rest of today early for the department's classes (decided 2026-11-21): its teachers, its HOD, the admin. */
+export function canEndDay(a: Actor, departmentId: number) {
+  return isAdmin(a) || isDepartmentFaculty(a, departmentId);
+}
+
+/** Undo an early end the same day: the HOD, the admin, or whoever pressed it. */
+export function canUndoDayEnd(a: Actor, departmentId: number, declaredBy: number) {
+  return isAdmin(a) || hodDepartmentIds(a).includes(departmentId) || declaredBy === a.staffId;
+}
+
+/** Create or change a class's timetable (decided 2026-11-21): any teacher of the department, the HOD, the admin. Every change is audited. */
+export function canEditTimetable(a: Actor, c: ClassRef) {
+  return isAdmin(a) || isDepartmentFaculty(a, c.departmentId);
+}
+
 /** Departments whose "today" timetable this person can open to cover classes (all for the admin = null). */
 export function coverDepartmentIds(a: Actor): number[] | null {
   if (isAdmin(a)) return null;

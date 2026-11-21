@@ -113,6 +113,8 @@ export const collegeSettings = pgTable(
     trackActivityPeriods: boolean("track_activity_periods").notNull().default(false),
     /** Set by the dummy-data seed. Real messages to every parent are refused while it is true. */
     demoData: boolean("demo_data").notNull().default(false),
+    /** Default first password for every student (decided 2026-11-21); null = student sign-in is off. */
+    studentDefaultPasswordHash: text("student_default_password_hash"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -266,6 +268,8 @@ export const student = pgTable(
     admissionYear: smallint("admission_year").notNull(),
     lateralEntry: boolean("lateral_entry").notNull().default(false),
     status: studentStatus("status").notNull().default("ACTIVE"),
+    /** Student portal sign-in. Null = not changed yet: the college's default student password works until they set their own. */
+    passwordHash: text("password_hash"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -486,6 +490,24 @@ export const calendarDay = pgTable(
     check("calendar_day_single_scope", sql`${t.departmentId} IS NULL OR ${t.classGroupId} IS NULL`),
     index("calendar_day_date_idx").on(t.date),
   ],
+);
+
+/**
+ * "End the day early" (src/lib/domain/day-end.ts): no more classes today for this class from `from_period`.
+ * One row per class and day; the cancelled sessions carry "Day ended early #id:" so undo restores exactly them.
+ */
+export const dayEnd = pgTable(
+  "day_end",
+  {
+    id: id(),
+    classGroupId: integer("class_group_id").notNull().references(() => classGroup.id),
+    date: date("date").notNull(),
+    fromPeriod: smallint("from_period").notNull().references(() => period.ordinal),
+    note: text("note"),
+    declaredBy: integer("declared_by").notNull().references(() => staff.id),
+    createdAt: createdAt(),
+  },
+  (t) => [unique("day_end_class_date").on(t.classGroupId, t.date), index("day_end_date_idx").on(t.date)],
 );
 
 // ---------------------------------------------------------------------------
@@ -799,14 +821,22 @@ export const parentSession = pgTable(
   "parent_session",
   {
     tokenHash: text("token_hash").primaryKey(),
-    phone: text("phone").notNull(),
+    /** A parent's session (signed in with a code to this number)... */
+    phone: text("phone"),
+    /** ...or a student's own session (register number + password). Exactly one is set. */
+    studentId: integer("student_id").references(() => student.id),
     createdAt: createdAt(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
     userAgent: text("user_agent"),
     ip: text("ip"),
   },
-  (t) => [index("parent_session_phone_idx").on(t.phone), index("parent_session_expires_idx").on(t.expiresAt)],
+  (t) => [
+    index("parent_session_phone_idx").on(t.phone),
+    index("parent_session_expires_idx").on(t.expiresAt),
+    index("parent_session_student_idx").on(t.studentId),
+    check("parent_session_one_owner", sql`(${t.phone} IS NULL) <> (${t.studentId} IS NULL)`),
+  ],
 );
 
 // ---------------------------------------------------------------------------

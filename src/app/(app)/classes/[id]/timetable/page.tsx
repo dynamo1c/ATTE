@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, Field, SubmitButton } from "@/components/action-form";
 import { Badge, Card, Input, NoAccess, PageHeader, Select } from "@/components/ui";
-import { canManageClass, canViewClass } from "@/lib/auth/permissions";
+import { canEditTimetable, canViewClass } from "@/lib/auth/permissions";
 import { addDays, formatDateShort, todayIn } from "@/lib/domain/dates";
 import { activeVersion, isVersionEditable } from "@/lib/domain/timetable";
 import { WEEKDAYS, listOfferings, listPeriods, listSlots, listVersions, type SlotRow } from "@/server/class-data";
@@ -16,7 +16,7 @@ export default async function TimetablePage(props: PageProps<"/classes/[id]/time
   const cls = id ? await getClass(id) : null;
   if (!cls) notFound();
   if (!canViewClass(me.actor, cls)) return <NoAccess what="this timetable" />;
-  const canManage = canManageClass(me.actor, cls);
+  const canManage = canEditTimetable(me.actor, cls);
   const today = todayIn();
 
   const [versions, periods, offerings] = await Promise.all([listVersions(cls.id), listPeriods(), listOfferings(cls.id)]);

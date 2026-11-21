@@ -192,7 +192,7 @@ describe("planStudents", () => {
     expect(messages(plan.warnings)).toContain("no consent");
   });
 
-  it("refuses moving class or batch, bad register numbers, missing parents and duplicates", () => {
+  it("refuses moving class or batch, bad register numbers and duplicates; missing parents only warn", () => {
     const plan = planStudents(
       sheet(
         head,
@@ -209,7 +209,8 @@ describe("planStudents", () => {
     expect(text).toContain("already in CS Sem 3 this term");
     expect(text).toContain("is in B1, the file says B2");
     expect(text).toContain("College code must be 204");
-    expect(text).toContain("No parent mobile");
+    expect(text).not.toContain("parent mobile yet");
+    expect(messages(plan.warnings)).toContain("204CS25010: no parent mobile yet");
     expect(text).toContain("same as Parent 1");
     expect(text).toContain("Batch “B3”");
     expect(text).toContain("not a real date");

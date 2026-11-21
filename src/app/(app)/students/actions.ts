@@ -4,7 +4,7 @@ import { count, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { batchAssignment, parentContact, student } from "@/db/schema";
+import { batchAssignment, parentContact, parentSession, student } from "@/db/schema";
 import { todayIn } from "@/lib/domain/dates";
 import { checkbox, date, int, oneOf, optionalText, phone, text } from "@/lib/forms";
 import { formAction, UserError } from "@/server/action";
@@ -101,6 +101,18 @@ export const updateStudentProfile = formAction(
     return { ok: true, message: "Saved." };
   },
 );
+
+/** Forgotten student password: back to the college's first password; the student must set a new one at once. */
+export const resetStudentPassword = formAction(z.object({ studentId: int("Student") }), async ({ studentId }, { me }) => {
+  await managedStudent(me, studentId);
+  await getDb().transaction(async (tx) => {
+    await tx.update(student).set({ passwordHash: null }).where(eq(student.id, studentId));
+    await tx.delete(parentSession).where(eq(parentSession.studentId, studentId));
+    await audit(tx, { actorStaffId: me.id, action: "STUDENT_PASSWORD_RESET", entity: "student", entityId: studentId });
+  });
+  revalidatePath(`/students/${studentId}`);
+  return { ok: true, message: "Done. The student signs in with the college's first password and sets a new one." };
+});
 
 export const changeBatch = formAction(z.object({ studentId: int("Student"), batch: oneOf(["B1", "B2"], "Batch"), effectiveFrom: date("From date") }), async ({ studentId, batch, effectiveFrom }, { me }) => {
   const s = await managedStudent(me, studentId);

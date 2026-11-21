@@ -31,6 +31,15 @@ export async function createParentSession(phone: string): Promise<void> {
   (await cookies()).set(PARENT_COOKIE, token, { ...cookieBase, expires: expiresAt });
 }
 
+/** Student portal (decided 2026-11-21): the student's own session, same pages as the parent. Call only from a Server Action. */
+export async function createStudentSession(studentId: number): Promise<void> {
+  const token = newToken();
+  const expiresAt = new Date(Date.now() + PARENT_SESSION_DAYS * 24 * 60 * 60 * 1000);
+  const meta = await requestMeta();
+  await getDb().insert(parentSession).values({ tokenHash: sha256(token), studentId, expiresAt, ip: meta.ip, userAgent: meta.userAgent });
+  (await cookies()).set(PARENT_COOKIE, token, { ...cookieBase, expires: expiresAt });
+}
+
 /** Call only from a Server Action. */
 export async function destroyParentSession(): Promise<void> {
   const jar = await cookies();
@@ -39,13 +48,13 @@ export async function destroyParentSession(): Promise<void> {
   jar.delete({ name: PARENT_COOKIE, path: PARENT_PATH });
 }
 
-async function readParentPhone(): Promise<string | null> {
+async function readPortalSession(): Promise<{ phone: string | null; studentId: number | null } | null> {
   const token = (await cookies()).get(PARENT_COOKIE)?.value;
   if (!token) return null;
   const db = getDb();
   const tokenHash = sha256(token);
   const [row] = await db
-    .select({ phone: parentSession.phone, lastSeenAt: parentSession.lastSeenAt })
+    .select({ phone: parentSession.phone, studentId: parentSession.studentId, lastSeenAt: parentSession.lastSeenAt })
     .from(parentSession)
     .where(and(eq(parentSession.tokenHash, tokenHash), gt(parentSession.expiresAt, new Date())))
     .limit(1);
@@ -53,7 +62,7 @@ async function readParentPhone(): Promise<string | null> {
   if (Date.now() - row.lastSeenAt.getTime() > TOUCH_INTERVAL_MS) {
     await db.update(parentSession).set({ lastSeenAt: new Date() }).where(eq(parentSession.tokenHash, tokenHash));
   }
-  return row.phone;
+  return { phone: row.phone, studentId: row.studentId };
 }
 
 export interface Child {
@@ -69,7 +78,12 @@ export interface Child {
 }
 
 export interface CurrentParent {
-  phone: string;
+  /** A parent (signed in with a code to their number) or the student themself. */
+  kind: "PARENT" | "STUDENT";
+  /** The parent's number; null for a student. */
+  phone: string | null;
+  /** Student still on the default password: must set their own before anything else. */
+  mustChangePassword: boolean;
   children: Child[];
 }
 
@@ -78,10 +92,11 @@ export interface CurrentParent {
  * request, so a number removed by the class teacher stops working at once.
  */
 export const getCurrentParent = cache(async (): Promise<CurrentParent | null> => {
-  const phone = await readParentPhone();
-  if (!phone) return null;
+  const session = await readPortalSession();
+  if (!session) return null;
   const db = getDb();
   const term = await getCurrentTerm();
+  const owner = session.studentId !== null ? eq(student.id, session.studentId) : eq(parentContact.phone, session.phone ?? "");
   const rows = await db
     .selectDistinct({
       id: student.id,
@@ -92,27 +107,33 @@ export const getCurrentParent = cache(async (): Promise<CurrentParent | null> =>
       departmentId: classGroup.departmentId,
       deptCode: department.code,
       semester: classGroup.semester,
+      passwordHash: student.passwordHash,
     })
-    .from(parentContact)
-    .innerJoin(student, eq(student.id, parentContact.studentId))
+    .from(student)
+    .leftJoin(parentContact, eq(parentContact.studentId, student.id))
     .leftJoin(
       classMembership,
       and(eq(classMembership.studentId, student.id), eq(classMembership.termId, term?.id ?? -1), isNull(classMembership.leftOn)),
     )
     .leftJoin(classGroup, eq(classGroup.id, classMembership.classGroupId))
     .leftJoin(department, eq(department.id, classGroup.departmentId))
-    .where(and(eq(parentContact.phone, phone), inArray(student.status, [...VISIBLE_STATUSES])))
+    .where(and(owner, inArray(student.status, [...VISIBLE_STATUSES])))
     .orderBy(asc(student.name));
+  // A student who left (dropped / alumni) can no longer sign in: no visible row means no session.
+  if (session.studentId !== null && rows.length === 0) return null;
   return {
-    phone,
+    kind: session.studentId !== null ? "STUDENT" : "PARENT",
+    phone: session.phone,
+    mustChangePassword: session.studentId !== null && rows[0].passwordHash === null,
     children: rows.map((r) => ({ id: r.id, name: r.name, regNo: r.regNo, status: r.status, classId: r.classId, departmentId: r.departmentId, className: r.deptCode ? `${r.deptCode} Sem ${r.semester}` : null })),
   };
 });
 
-/** Use at the top of every parent page. */
-export async function requireParent(): Promise<CurrentParent> {
+/** Use at the top of every parent page. A student on the default password goes to set their own first. */
+export async function requireParent(opts: { allowPasswordChange?: boolean } = {}): Promise<CurrentParent> {
   const p = await getCurrentParent();
   if (!p) redirect("/parent/login");
+  if (p.mustChangePassword && !opts.allowPasswordChange) redirect("/parent/change-password");
   return p;
 }
 
