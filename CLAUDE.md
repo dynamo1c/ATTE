@@ -39,7 +39,7 @@ Next 16 specifics: `PageProps<"/route">`, `RouteContext<"/route">`, `LayoutProps
 - `fieldClass` in `src/components/ui.tsx`: a caller's `w-*` / `py-*` replaces the default width / padding.
 - Schema changes: edit `src/db/schema.ts`, `npm run db:generate`, never edit an applied migration.
 
-## Current status (2026-11-03)
+## Current status (2026-11-27)
 
 Phases 0–9 done. **Roles for the demo done** (PLAN.md §3 and the 2026-11-03 progress note): office role,
 staff leave (`staff_leave`, the HOD decides teachers' leave, senior roles' leave is recorded without approval,
@@ -60,6 +60,21 @@ WhatsApp: Twilio sender (`NOTIFY_PROVIDER=twilio`) and `NOTIFY_MONTHLY_LIMIT` ex
 only takes templates, so demos run on mock until the college's Meta business account is verified.
 Next the owner may ask for: principal ↔ HOD messaging (waiting on what the principal needs).
 
+**CS department pilot (2026-11-10 → 11-21, PLAN.md progress notes):** real CS data (Sem 1 and Sem 3, 6 staff,
+126 students) lives only on the owner's machine: folder `THE information/` (git-ignored, never commit it; the repo is
+public) and the local database `mei_real` (`DATABASE_URL`). The demo database `mei_attendance` is for the db tests
+(`TEST_DATABASE_URL`) and the "demo" launch entry; the seed refuses to wipe a database with `demo_data` off.
+Done for the pilot: `db:setup` + `db:import` (CLI over `runImport`), minor subjects /100 (`rawParts` in the scheme
+formula, `src/db/schemes.ts`), students importable without parents, end the day early per department
+(`day_end`, migration 0011, `src/lib/domain/day-end.ts`, Attendance → Day grid), department teachers edit timetables
+(`canEditTimetable`), student portal sign-in at /parent/login (register no + college first password, forced change;
+migration 0012; `src/server/student-actions.ts`), portal Timetable tab (`src/server/portal-timetable.ts`), local
+quick-login lists (dev server + `LOCAL_LOGIN_PASSWORD` only).
+Next: visual grid timetable editor (tap a cell); Sem 1 subjects + their (other-department) teachers; parent numbers
++ consent; WhatsApp through a provider with approved templates (Bhash SMS demo API tested; waiting for its API docs
+and the college PAN/GSTIN); Oracle free-tier server setup (Postgres bound to localhost, Caddy + DuckDNS HTTPS,
+backups); per-department term dates.
+
 **Phase 10 (real data import) in progress:**
 
 - Done: `src/lib/sheet-read.ts` (xlsx/csv reader), `src/lib/import/` (column matching + checks for staff,
@@ -74,5 +89,4 @@ Next the owner may ask for: principal ↔ HOD messaging (waiting on what the pri
   DB tests for apply; docs. `db:setup` must leave `demo_data` false.
 - Phone: web app manifest + icons (installable). Demos run on a laptop over Wi-Fi / hotspot (README).
 
-Open questions for the college are marked **[OPEN]** in PLAN.md (minor-subject result out of 50 or 100;
-SMS provider; Kannada message text check).
+Open questions for the college are marked **[OPEN]** in PLAN.md (SMS provider; Kannada message text check).
