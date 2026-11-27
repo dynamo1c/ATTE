@@ -182,3 +182,22 @@ export function duplicates<T>(rows: readonly { line: number; key: T | undefined 
   }
   return issues;
 }
+
+/** A clock time: "9:00", "09.30", "1:30 PM", or an Excel time cell (fraction of a day) → "HH:MM". */
+export function clockTime(raw: string, label: string): Read<string> {
+  const s = raw.trim().toUpperCase();
+  let h: number;
+  let m: number;
+  const hm = /^(\d{1,2})[:.](\d{2})(?::\d{2})?\s*(AM|PM)?$/.exec(s);
+  if (/^0?\.\d+$/.test(s)) {
+    const mins = Math.round(Number(s) * 24 * 60);
+    [h, m] = [Math.floor(mins / 60), mins % 60];
+  } else if (hm) {
+    [h, m] = [Number(hm[1]), Number(hm[2])];
+    if (hm[3] && (h < 1 || h > 12)) return bad(`${label} “${raw}” is not a time.`);
+    if (hm[3] === "PM" && h < 12) h += 12;
+    if (hm[3] === "AM" && h === 12) h = 0;
+  } else return bad(`${label} must be a time like 9:00 or 13:30 (found “${raw}”).`);
+  if (h > 23 || m > 59) return bad(`${label} “${raw}” is not a time.`);
+  return ok(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
+}

@@ -50,16 +50,15 @@ export default async function Dashboard() {
     starts_at: string;
   }>(sql`
     SELECT cs.id, c.short_name, cs.component, cs.batch_scope, cs.status,
-           d.code AS dept, cg.semester, to_char(p.starts_at, 'HH24:MI') AS starts_at
+           d.code AS dept, cg.semester, to_char(cs.starts_at, 'HH24:MI') AS starts_at
     FROM class_session cs
     JOIN course_offering o ON o.id = cs.offering_id
     JOIN course c ON c.id = o.course_id
     JOIN class_group cg ON cg.id = o.class_group_id
     JOIN department d ON d.id = cg.department_id
-    JOIN period p ON p.ordinal = cs.start_period
     WHERE cs.date = ${today}
       AND EXISTS (SELECT 1 FROM teaching_assignment ta WHERE ta.offering_id = cs.offering_id AND ta.component = cs.component AND ta.staff_id = ${me.id})
-    ORDER BY cs.start_period
+    ORDER BY cs.starts_at
   `);
 
   // Same query as the Attendance "Not entered" list each figure opens, so the two always agree.

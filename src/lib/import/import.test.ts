@@ -227,7 +227,6 @@ describe("planTimetable", () => {
     effectiveFrom: "2026-08-17",
     today: "2026-08-10",
     term: { startsOn: "2026-08-17", endsOn: "2026-12-31" },
-    periods: [1, 2, 3, 4, 5, 6, 7],
     departments,
     classes: [
       { id: 10, departmentId: 1, departmentCode: "CS", semester: 3, versions: [], sessionsFrom: 0, sessionsEver: 0, offerings: [{ offeringId: 100, courseId: 7 }] },
@@ -245,43 +244,43 @@ describe("planTimetable", () => {
     assignments: [{ offeringId: 100, component: "THEORY", batchScope: "ALL", staffId: 2 }],
     busy: [],
   };
-  const head = ["Department", "Semester", "Day", "From period", "To period", "Subject", "Part", "Batch", "Teacher mobile"];
+  const head = ["Department", "Semester", "Day", "Starts", "Ends", "Subject", "Part", "Batch", "Teacher mobile"];
 
   it("builds a class timetable, offering new subjects and assigning teachers", () => {
     const plan = planTimetable(
-      sheet(head, ["CS", "3", "Mon", "1", "", "dsp", "Theory", "", ""], ["CS", "3", "Mon", "2", "4", "DSP", "Lab", "B1", "9845000001"], ["CS", "3", "Mon", "2", "4", "Kannada", "", "B2", "9845000002"], ["CS", "3", "Tue", "5", "", "Activity", "", "", ""]),
+      sheet(head, ["CS", "3", "Mon", "9:00", "10:00", "dsp", "Theory", "", ""], ["CS", "3", "Mon", "10:00", "13:00", "DSP", "Lab", "B1", "9845000001"], ["CS", "3", "Mon", "10:00", "13:00", "Kannada", "", "B2", "9845000002"], ["CS", "3", "Tue", "13:00", "14:00", "Activity", "", "", ""]),
       base,
     );
     expect(messages(plan.errors)).toBe("");
     expect(plan.ops).toHaveLength(1);
     expect(plan.ops[0]).toMatchObject({ classId: 10, replaceVersionId: null, offerCourseIds: [8], assign: [{ courseId: 7, component: "PRACTICAL", batchScope: "B1", staffId: 1 }, { courseId: 8, component: "THEORY", batchScope: "B2", staffId: 2 }] });
-    expect(plan.ops[0].slots.map((s) => [s.weekday, s.startPeriod, s.endPeriod, s.kind, s.component, s.batchScope])).toEqual([
-      [1, 1, 1, "CLASS", "THEORY", "ALL"],
-      [1, 2, 4, "CLASS", "PRACTICAL", "B1"],
-      [1, 2, 4, "CLASS", "THEORY", "B2"],
-      [2, 5, 5, "ACTIVITY", null, "ALL"],
+    expect(plan.ops[0].slots.map((s) => [s.weekday, s.startsAt, s.endsAt, s.kind, s.component, s.batchScope])).toEqual([
+      [1, "09:00", "10:00", "CLASS", "THEORY", "ALL"],
+      [1, "10:00", "13:00", "CLASS", "PRACTICAL", "B1"],
+      [1, "10:00", "13:00", "CLASS", "THEORY", "B2"],
+      [2, "13:00", "14:00", "ACTIVITY", null, "ALL"],
     ]);
   });
 
   it("refuses student clashes, unknown subjects and missing parts", () => {
-    const plan = planTimetable(sheet(head, ["CS", "3", "Mon", "1", "2", "DSP", "Theory", "", ""], ["CS", "3", "Mon", "2", "", "DSP", "Lab", "B1", ""], ["CS", "3", "Fri", "1", "", "MATHS", "", "", ""], ["CS", "3", "Fri", "2", "", "DSP", "", "", ""], ["CS", "3", "Sun", "9", "", "DSP", "Theory", "", ""]), base);
+    const plan = planTimetable(sheet(head, ["CS", "3", "Mon", "9:00", "11:00", "DSP", "Theory", "", ""], ["CS", "3", "Mon", "10:00", "11:00", "DSP", "Lab", "B1", ""], ["CS", "3", "Fri", "9:00", "10:00", "MATHS", "", "", ""], ["CS", "3", "Fri", "10:00", "11:00", "DSP", "", "", ""], ["CS", "3", "Sun", "25:00", "18:00", "DSP", "Theory", "", ""]), base);
     const text = messages(plan.errors);
     expect(text).toContain("clashes with row 2");
     expect(text).toContain("“MATHS” is not a CS Sem 3 subject");
     expect(text).toContain("Theory or Lab");
     expect(text).toContain("Day “Sun”");
-    expect(text).toContain("From period must be a number from 1 to 7");
+    expect(text).toContain("Starts “25:00” is not a time");
   });
 
   it("refuses a teacher in two classes at once, in the file or against other classes", () => {
-    const inFile = planTimetable(sheet(head, ["CS", "3", "Wed", "1", "", "DSP", "Theory", "", ""], ["CS", "5", "Wed", "1", "", "CC", "Theory", "", "9845000002"]), base);
+    const inFile = planTimetable(sheet(head, ["CS", "3", "Wed", "9:00", "10:00", "DSP", "Theory", "", ""], ["CS", "5", "Wed", "9:00", "10:00", "CC", "Theory", "", "9845000002"]), base);
     expect(messages(inFile.errors)).toContain("Bala would teach CC to CS Sem 5 and DSP to CS Sem 3 (row 2)");
-    const other = planTimetable(sheet(head, ["CS", "3", "Wed", "1", "", "DSP", "Theory", "", ""]), { ...base, busy: [{ classId: 99, label: "ME Sem 1", weekday: 3, startPeriod: 1, endPeriod: 2, staffId: 2, subject: "MATHS" }] });
+    const other = planTimetable(sheet(head, ["CS", "3", "Wed", "9:00", "10:00", "DSP", "Theory", "", ""]), { ...base, busy: [{ classId: 99, label: "ME Sem 1", weekday: 3, startsAt: "09:00", endsAt: "11:00", staffId: 2, subject: "MATHS" }] });
     expect(messages(other.errors)).toContain("Bala would teach DSP to CS Sem 3 and MATHS to ME Sem 1 at the same time");
   });
 
   it("keeps recorded classes' timetable: replace only unused versions, new ones start tomorrow", () => {
-    const row = ["CS", "3", "Mon", "1", "", "DSP", "Theory", "", ""];
+    const row = ["CS", "3", "Mon", "9:00", "10:00", "DSP", "Theory", "", ""];
     const used = { ...base.classes[0], versions: [{ id: 3, effectiveFrom: "2026-08-17", sessions: 40 }], sessionsFrom: 40, sessionsEver: 40 };
     expect(messages(planTimetable(sheet(head, row), { ...base, classes: [used] }).errors)).toContain("already has 40 classes recorded");
     const unused = { ...base.classes[0], versions: [{ id: 3, effectiveFrom: "2026-08-17", sessions: 0 }] };
@@ -291,7 +290,19 @@ describe("planTimetable", () => {
     expect(planTimetable(sheet(head, row), { ...base, effectiveFrom: "2026-09-02", today: "2026-09-01", classes: [started] }).errors).toEqual([]);
   });
 
-  it("warns about periods with no teacher", () => {
-    expect(messages(planTimetable(sheet(head, ["CS", "3", "Mon", "1", "", "DSP", "Lab", "B2", ""]), base).warnings)).toContain("no teacher for DSP lab B2");
+  it("reads times in any common form and keeps the activity's name", () => {
+    const plan = planTimetable(
+      sheet([...head, "Activity name"], ["CS", "3", "Mon", "1:30 PM", "14.30", "Activity", "", "", "", "Sports"], ["CS", "3", "Tue", "0.375", "10:00 am", "DSP", "Theory", "", "", ""]),
+      base,
+    );
+    expect(messages(plan.errors)).toBe("");
+    expect(plan.ops[0].slots.map((s) => [s.startsAt, s.endsAt, s.activity])).toEqual([
+      ["13:30", "14:30", "Sports"],
+      ["09:00", "10:00", null],
+    ]);
+  });
+
+  it("warns about classes with no teacher", () => {
+    expect(messages(planTimetable(sheet(head, ["CS", "3", "Mon", "9:00", "10:00", "DSP", "Lab", "B2", ""]), base).warnings)).toContain("no teacher for DSP lab B2");
   });
 });

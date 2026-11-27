@@ -1,7 +1,7 @@
 import "server-only";
 import { asc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { course, courseOffering, period, timetableSlot, timetableVersion } from "@/db/schema";
+import { course, courseOffering, timetableSlot, timetableVersion } from "@/db/schema";
 import type { CourseKind } from "@/lib/domain/timetable";
 
 export interface OfferingRow {
@@ -77,13 +77,16 @@ export async function listVersions(classId: number): Promise<VersionRow[]> {
 export interface SlotRow {
   id: number;
   weekday: number;
-  startPeriod: number;
-  endPeriod: number;
+  /** "HH:MM". */
+  startsAt: string;
+  endsAt: string;
   kind: "CLASS" | "ACTIVITY";
   offeringId: number | null;
   component: "THEORY" | "PRACTICAL" | null;
   batchScope: "ALL" | "B1" | "B2";
   room: string | null;
+  /** Activity periods: what it is (Sports, Seminar …). */
+  activity: string | null;
   subject: string | null;
   /** Full subject name (for students and parents). */
   subjectName: string | null;
@@ -94,18 +97,19 @@ export async function listSlots(versionId: number): Promise<SlotRow[]> {
   const { rows } = await getDb().execute<{
     id: number;
     weekday: number;
-    start_period: number;
-    end_period: number;
+    starts_at: string;
+    ends_at: string;
     kind: "CLASS" | "ACTIVITY";
     offering_id: number | null;
     component: "THEORY" | "PRACTICAL" | null;
     batch_scope: "ALL" | "B1" | "B2";
     room: string | null;
+    activity: string | null;
     subject: string | null;
     subject_name: string | null;
     teachers: string | null;
   }>(sql`
-    SELECT ts.id, ts.weekday, ts.start_period, ts.end_period, ts.kind, ts.offering_id, ts.component, ts.batch_scope, ts.room,
+    SELECT ts.id, ts.weekday, to_char(ts.starts_at, 'HH24:MI') AS starts_at, to_char(ts.ends_at, 'HH24:MI') AS ends_at, ts.kind, ts.offering_id, ts.component, ts.batch_scope, ts.room, ts.activity,
            c.short_name AS subject, c.name AS subject_name,
            (SELECT string_agg(s.name, ', ' ORDER BY s.name) FROM teaching_assignment ta JOIN staff s ON s.id = ta.staff_id
              WHERE ta.offering_id = ts.offering_id AND ta.component = ts.component AND ta.batch_scope IN ('ALL', ts.batch_scope)) AS teachers
@@ -113,25 +117,22 @@ export async function listSlots(versionId: number): Promise<SlotRow[]> {
     LEFT JOIN course_offering o ON o.id = ts.offering_id
     LEFT JOIN course c ON c.id = o.course_id
     WHERE ts.version_id = ${versionId}
-    ORDER BY ts.weekday, ts.start_period, ts.batch_scope`);
+    ORDER BY ts.weekday, ts.starts_at, ts.batch_scope`);
   return rows.map((r) => ({
     id: r.id,
     weekday: r.weekday,
-    startPeriod: r.start_period,
-    endPeriod: r.end_period,
+    startsAt: r.starts_at,
+    endsAt: r.ends_at,
     kind: r.kind,
     offeringId: r.offering_id,
     component: r.component,
     batchScope: r.batch_scope,
     room: r.room,
+    activity: r.activity,
     subject: r.subject,
     subjectName: r.subject_name,
     teachers: r.teachers,
   }));
-}
-
-export async function listPeriods() {
-  return getDb().select().from(period).orderBy(asc(period.ordinal));
 }
 
 export async function getOffering(id: number) {

@@ -7,8 +7,6 @@ import type { IsoDate } from "@/lib/domain/dates";
 export type DayPeriod = {
   id: number;
   classId: number;
-  startPeriod: number;
-  endPeriod: number;
   startsAt: string;
   endsAt: string;
   status: "SCHEDULED" | "HELD" | "NOT_HELD" | "CANCELLED";
@@ -27,14 +25,13 @@ export type DayPeriod = {
 };
 
 /**
- * Every class period of the given departments' classes on one day (current term), in period order, with
+ * Every class period of the given departments' classes on one day (current term), in time order, with
  * who saved each one. `departmentIds` null = every department (admin).
  */
 export async function departmentDay(termId: number, day: IsoDate, departmentIds: readonly number[] | null, viewerId: number): Promise<DayPeriod[]> {
   const deptFilter = departmentIds === null ? sql`true` : departmentIds.length ? sql`cg.department_id IN (${sql.join(departmentIds.map((d) => sql`${d}`), sql`, `)})` : sql`false`;
   const { rows } = await getDb().execute<DayPeriod>(sql`
-    SELECT cs.id, cg.id AS "classId", cs.start_period AS "startPeriod", cs.end_period AS "endPeriod",
-           to_char(ps.starts_at, 'HH24:MI') AS "startsAt", to_char(pe.ends_at, 'HH24:MI') AS "endsAt",
+    SELECT cs.id, cg.id AS "classId", to_char(cs.starts_at, 'HH24:MI') AS "startsAt", to_char(cs.ends_at, 'HH24:MI') AS "endsAt",
            cs.status::text AS status, cs.status_reason AS "statusReason", cs.component::text AS component, cs.batch_scope::text AS "batchScope",
            c.short_name AS subject,
            (SELECT string_agg(s.name, ', ' ORDER BY s.name) FROM teaching_assignment ta JOIN staff s ON s.id = ta.staff_id
@@ -48,10 +45,8 @@ export async function departmentDay(termId: number, day: IsoDate, departmentIds:
     JOIN course_offering o ON o.id = cs.offering_id
     JOIN course c ON c.id = o.course_id
     JOIN class_group cg ON cg.id = o.class_group_id
-    JOIN period ps ON ps.ordinal = cs.start_period
-    JOIN period pe ON pe.ordinal = cs.end_period
     LEFT JOIN staff ms ON ms.id = cs.marked_by
     WHERE cs.date = ${day}::date AND cg.term_id = ${termId} AND ${deptFilter}
-    ORDER BY cg.id, cs.start_period, cs.batch_scope, cs.component`);
+    ORDER BY cg.id, cs.starts_at, cs.batch_scope, cs.component`);
   return rows;
 }

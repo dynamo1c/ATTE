@@ -70,3 +70,8 @@ export function formatDateShort(date: IsoDate): string {
 export function weekStart(date: IsoDate): IsoDate {
   return addDays(date, 1 - isoWeekday(date));
 }
+
+/** "HH:MM" from a Postgres time ("09:00:00" → "09:00"), so times compare as plain strings. */
+export function hhmm(time: string): string {
+  return time.slice(0, 5);
+}

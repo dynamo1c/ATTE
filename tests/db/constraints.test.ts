@@ -113,20 +113,20 @@ describe.skipIf(!url)("database constraints", () => {
 
   it("rejects a HELD session with no marker", async () => {
     const o = await one<{ id: number }>("SELECT id FROM course_offering LIMIT 1");
-    expect(await errorCode("INSERT INTO class_session (offering_id, component, batch_scope, date, start_period, end_period, source, status) VALUES ($1, 'THEORY', 'ALL', '2026-11-02', 1, 1, 'EXTRA', 'HELD')", [o.id])).toBe(CHECK);
+    expect(await errorCode("INSERT INTO class_session (offering_id, component, batch_scope, date, starts_at, ends_at, source, status) VALUES ($1, 'THEORY', 'ALL', '2026-11-02', '09:00', '10:00', 'EXTRA', 'HELD')", [o.id])).toBe(CHECK);
   });
 
   it("rejects generating the same timetable session twice", async () => {
     const cs = await one<{ offering_id: number; slot_id: number; date: string }>("SELECT offering_id, slot_id, to_char(date, 'YYYY-MM-DD') AS date FROM class_session WHERE slot_id IS NOT NULL LIMIT 1");
-    expect(await errorCode("INSERT INTO class_session (offering_id, component, batch_scope, date, start_period, end_period, source, slot_id) VALUES ($1, 'THEORY', 'ALL', $2, 1, 1, 'TIMETABLE', $3)", [cs.offering_id, cs.date, cs.slot_id])).toBe(UNIQUE);
+    expect(await errorCode("INSERT INTO class_session (offering_id, component, batch_scope, date, starts_at, ends_at, source, slot_id) VALUES ($1, 'THEORY', 'ALL', $2, '09:00', '10:00', 'TIMETABLE', $3)", [cs.offering_id, cs.date, cs.slot_id])).toBe(UNIQUE);
   });
 
   it("rejects class slots without a subject and activity slots with one", async () => {
     const v = await one<{ id: number }>("SELECT id FROM timetable_version LIMIT 1");
     const o = await one<{ id: number }>("SELECT id FROM course_offering LIMIT 1");
-    expect(await errorCode("INSERT INTO timetable_slot (version_id, weekday, start_period, end_period, kind) VALUES ($1, 1, 1, 1, 'CLASS')", [v.id])).toBe(CHECK);
-    expect(await errorCode("INSERT INTO timetable_slot (version_id, weekday, start_period, end_period, kind, offering_id, component) VALUES ($1, 1, 1, 1, 'ACTIVITY', $2, 'THEORY')", [v.id, o.id])).toBe(CHECK);
-    expect(await errorCode("INSERT INTO timetable_slot (version_id, weekday, start_period, end_period, kind) VALUES ($1, 1, 3, 2, 'ACTIVITY')", [v.id])).toBe(CHECK);
+    expect(await errorCode("INSERT INTO timetable_slot (version_id, weekday, starts_at, ends_at, kind) VALUES ($1, 1, '09:00', '10:00', 'CLASS')", [v.id])).toBe(CHECK);
+    expect(await errorCode("INSERT INTO timetable_slot (version_id, weekday, starts_at, ends_at, kind, offering_id, component) VALUES ($1, 1, '09:00', '10:00', 'ACTIVITY', $2, 'THEORY')", [v.id, o.id])).toBe(CHECK);
+    expect(await errorCode("INSERT INTO timetable_slot (version_id, weekday, starts_at, ends_at, kind) VALUES ($1, 1, '11:00', '10:00', 'ACTIVITY')", [v.id])).toBe(CHECK);
   });
 
   it("keeps college settings a single row with sane thresholds", async () => {

@@ -8,32 +8,25 @@ import { calendarDay, classGroup, classSession, courseOffering, dayEnd } from "@
 import { canEndDay, canUndoDayEnd } from "@/lib/auth/permissions";
 import { resolveDay } from "@/lib/domain/calendar";
 import { timeIn, todayIn } from "@/lib/domain/dates";
-import { dayEndReasonPrefix, endablePeriods } from "@/lib/domain/day-end";
+import { dayEndReasonPrefix, endableTimes } from "@/lib/domain/day-end";
 import { int, optionalText } from "@/lib/forms";
 import { formAction, UserError } from "@/server/action";
 import { audit } from "@/server/audit";
-import { listPeriods } from "@/server/class-data";
 import { ensure } from "@/server/current";
 import { forgetGeneratedSessions, generateSessions } from "@/server/generate-sessions";
 import { getCurrentTerm } from "@/server/queries";
 
 const ids = z.preprocess((v) => (v === undefined ? [] : Array.isArray(v) ? v : [v]), z.array(z.coerce.number().int().positive()).max(12));
 
-/** Stop the rest of today's classes, from one period on, for the ticked classes of one department. */
+/** Stop the rest of today's classes, from one start time on, for the ticked classes of one department. */
 export const endDayEarly = formAction(
-  z.object({ departmentId: int("Department"), classId: ids, fromPeriod: int("From period"), note: optionalText(120) }),
-  async ({ departmentId, classId: classIds, fromPeriod, note }, { me }) => {
+  z.object({ departmentId: int("Department"), classId: ids, fromTime: z.string().regex(/^\d{2}:\d{2}$/, "Choose a time"), note: optionalText(120) }),
+  async ({ departmentId, classId: classIds, fromTime, note }, { me }) => {
     ensure(canEndDay(me.actor, departmentId), "Only this department's teachers, its HOD or the admin can end its day early.");
     if (classIds.length === 0) throw new UserError("Tick at least one class.", { classId: ["Tick at least one class"] });
     const db = getDb();
     const today = todayIn();
     const now = timeIn();
-
-    const periods = (await listPeriods()).map((p) => ({ ordinal: p.ordinal, startsAt: p.startsAt.slice(0, 5), endsAt: p.endsAt.slice(0, 5) }));
-    const open = endablePeriods(periods, now);
-    if (open.length === 0) throw new UserError("Today's classes are already over.");
-    const from = open.find((p) => p.ordinal === fromPeriod);
-    if (!from) throw new UserError(`That period is already over. Pick period ${open[0].ordinal} or later.`, { fromPeriod: ["Already over"] });
 
     // Every ticked class must be this department's, in the current term (a forged form can't reach other departments).
     const term = await getCurrentTerm();
@@ -47,15 +40,23 @@ export const endDayEarly = formAction(
 
     // Make sure today's classes exist first, so every one of them gets cancelled (planning skips them afterwards too).
     await generateSessions(db, { classIds, until: today });
+    // Only a start time of today's classes that hasn't finished yet.
+    const { rows: times } = await db.execute<{ startsAt: string; endsAt: string }>(sql`
+      SELECT to_char(cs.starts_at, 'HH24:MI') AS "startsAt", to_char(cs.ends_at, 'HH24:MI') AS "endsAt"
+      FROM class_session cs JOIN course_offering o ON o.id = cs.offering_id
+      WHERE cs.date = ${today}::date AND o.class_group_id IN (${sql.join(classIds.map((id) => sql`${id}`), sql`, `)})`);
+    const open = endableTimes(times, now);
+    if (open.length === 0) throw new UserError("Today's classes are already over.");
+    if (!open.includes(fromTime)) throw new UserError(`Classes from ${fromTime} are already over. Pick ${open[0]} or later.`, { fromTime: ["Already over"] });
 
     const result = await db.transaction(async (tx) => {
       let stopped = 0;
       let kept = 0;
       for (const c of classes) {
-        const [row] = await tx.insert(dayEnd).values({ classGroupId: c.id, date: today, fromPeriod, note, declaredBy: me.id }).returning();
+        const [row] = await tx.insert(dayEnd).values({ classGroupId: c.id, date: today, fromTime, note, declaredBy: me.id }).returning();
         const inClassToday = and(
           eq(classSession.date, today),
-          gte(classSession.startPeriod, fromPeriod),
+          gte(classSession.startsAt, fromTime),
           inArray(classSession.offeringId, tx.select({ id: courseOffering.id }).from(courseOffering).where(eq(courseOffering.classGroupId, c.id))),
         );
         // Only classes not taken yet: a class whose attendance is saved did happen, so it stays.
@@ -87,7 +88,7 @@ export const endDayEarly = formAction(
       .join(", ");
     return {
       ok: true,
-      message: `No more classes today from P${fromPeriod} (${from.startsAt}) for ${sems}. ${result.stopped} class${result.stopped === 1 ? "" : "es"} stopped${result.kept ? `; ${result.kept} already taken kept` : ""}.`,
+      message: `No more classes today from ${fromTime} for ${sems}. ${result.stopped} class${result.stopped === 1 ? "" : "es"} stopped${result.kept ? `; ${result.kept} already taken kept` : ""}.`,
     };
   },
 );

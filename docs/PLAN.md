@@ -67,7 +67,7 @@ Rule that follows: **nothing about "5 subjects", "4 internals" or "2 batches" is
 ## 4. Data model (core entities)
 
 ```
-College ─ settings (college code, period grid, thresholds, message settings)
+College ─ settings (college code, thresholds, message settings)
 AcademicYear (2026-27) ─ Term (ODD/EVEN, start/end dates)
 Department (code, name)
 Class            = department + semester + term   (e.g. CS Sem 3, Odd 2026-27)
@@ -78,7 +78,7 @@ Course           (code, name, dept, semester, kind: INTEGRATED | THEORY_ONLY | S
 CourseOffering   (course, class)                   ← the subject running this term
 TeachingAssignment (offering, component THEORY/PRACTICAL, batch ALL/B1/B2, faculty)
 TimetableVersion (class, effective_from, approved_by)
-TimetableSlot    (version, weekday, start_period, end_period, offering, component, batch, room)
+TimetableSlot    (version, weekday, starts_at, ends_at, offering, component, batch, room, activity name)
 CalendarDay      (date, type: WORKING | HOLIDAY | EXAM | EVENT, follows_weekday?, note)
 ClassSession     (offering, component, batch, date, start/end, status, faculty_actual, source)
 AttendanceRecord (session, student, status, marked_by, marked_at, client_op_id)
@@ -371,6 +371,11 @@ substitutes, class teacher's My class page, per-notice leave outcome (migration 
 - WhatsApp: clear messages for Meta's common errors (24-hour window, number not on the test list, expired token), admin "send a test WhatsApp", and real sending to every number is refused while the dummy data is loaded (`college_settings.demo_data`).
 - Subjects: one subject per (department, code), so shared courses like Maths 25SC11I exist once per department; import matches on department + code.
 - Dummy data: real C-25 subjects for CS, EC, ME, EE Sem 1/3 (docs/c25-subjects.md); CE, EI, Cloud Computing and non-CS Sem 5 stay placeholders. Office accounts, staff leave history, college updates with sent messages, demo login hints on both sign-in pages (dummy data only), `DEMO_PARENT_PHONE` to put your own number on the demo guardian.
+
+**Progress:** Timetable grid editor and bell timings (2026-11-27).
+
+- Timetable page is a tap-a-cell editor (week grid on laptops, one day at a time on phones); only free batches are offered; the same server checks refuse clashes.
+- Class times (decided 2026-11-27, migrations 0014–0015; replaces the short-lived bell timings of 0013): no period grid and no college timings. Each timetable entry, class session and early day end stores its own `starts_at`/`ends_at` (`from_time`) as the teacher typed it; P1, P2 … is only the order of a day’s classes. Add dialog: Class (subject, part, whole class / B1 / B2), “Lab – B1 and B2” (each batch its own lab subject and room, saved together; same teacher for both refused), Activity with a name (`timetable_slot.activity`). Clashes are by time overlap (students and teachers). The day grid’s columns are the distinct start times; end the day early picks one of today’s start times. Timetable import uses Starts/Ends columns. Confirm prompts are in-page (window.confirm is blocked in some in-app browsers).
 
 **Progress:** CS pilot features (2026-11-21).
 

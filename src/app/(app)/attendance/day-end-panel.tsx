@@ -3,14 +3,14 @@ import { getDb } from "@/db/client";
 import { ActionForm, Field, SubmitButton } from "@/components/action-form";
 import { Input, Select } from "@/components/ui";
 import { canEndDay, canUndoDayEnd, type Actor } from "@/lib/auth/permissions";
-import { defaultEndPeriod, endablePeriods, type PeriodTime } from "@/lib/domain/day-end";
+import { defaultEndTime, endableTimes, type ClassTime } from "@/lib/domain/day-end";
 import { endDayEarly, undoDayEnd } from "./day-end-actions";
 
 /** Today's early ends for a department's classes, with who pressed it. */
 async function todaysEnds(classIds: readonly number[], today: string) {
   if (classIds.length === 0) return [];
-  const { rows } = await getDb().execute<{ id: number; classGroupId: number; fromPeriod: number; note: string | null; declaredBy: number; by: string; at: string }>(sql`
-    SELECT e.id, e.class_group_id AS "classGroupId", e.from_period AS "fromPeriod", e.note, e.declared_by AS "declaredBy", s.name AS by,
+  const { rows } = await getDb().execute<{ id: number; classGroupId: number; fromTime: string; note: string | null; declaredBy: number; by: string; at: string }>(sql`
+    SELECT e.id, e.class_group_id AS "classGroupId", to_char(e.from_time, 'HH24:MI') AS "fromTime", e.note, e.declared_by AS "declaredBy", s.name AS by,
            to_char(e.created_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') AS at
     FROM day_end e JOIN staff s ON s.id = e.declared_by
     WHERE e.date = ${today}::date AND e.class_group_id IN (${sql.join(
@@ -29,14 +29,15 @@ export async function DayEndPanel({
   actor,
   departmentId,
   classes,
-  periods,
+  times,
   now,
   today,
 }: {
   actor: Actor;
   departmentId: number;
   classes: readonly { id: number; label: string }[];
-  periods: readonly PeriodTime[];
+  /** Today's classes in the department (their times give the choices). */
+  times: readonly ClassTime[];
   now: string;
   today: string;
 }) {
@@ -47,9 +48,8 @@ export async function DayEndPanel({
   const canEnd = canEndDay(actor, departmentId);
   if (!canEnd && ends.length === 0) return null;
   const label = new Map(classes.map((c) => [c.id, c.label]));
-  const start = new Map(periods.map((p) => [p.ordinal, p.startsAt]));
-  const open = endablePeriods(periods, now);
-  const preselect = defaultEndPeriod(periods, now);
+  const open = endableTimes(times, now);
+  const preselect = defaultEndTime(times, now);
   const remaining = classes.filter((c) => !ends.some((e) => e.classGroupId === c.id));
 
   return (
@@ -57,7 +57,7 @@ export async function DayEndPanel({
       {ends.map((e) => (
         <div key={e.id} role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           <span>
-            <span className="font-semibold">{label.get(e.classGroupId)}: no more classes today</span> from P{e.fromPeriod} ({start.get(e.fromPeriod)}){e.note ? ` · ${e.note}` : ""}. Ended by {e.by} at {e.at}.
+            <span className="font-semibold">{label.get(e.classGroupId)}: no more classes today</span> from {e.fromTime}{e.note ? ` · ${e.note}` : ""}. Ended by {e.by} at {e.at}.
           </span>
           {canUndoDayEnd(actor, departmentId, e.declaredBy) && (
             <ActionForm action={undoDayEnd} confirm={`Bring back today's remaining classes for ${label.get(e.classGroupId)}?`}>
@@ -87,11 +87,12 @@ export async function DayEndPanel({
               </div>
             </fieldset>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="No classes from" name="fromPeriod" hint="A period that has already started carries on.">
-                <Select id="fromPeriod" name="fromPeriod" defaultValue={preselect ?? undefined}>
-                  {open.map((p) => (
-                    <option key={p.ordinal} value={p.ordinal}>
-                      P{p.ordinal} ({p.startsAt}){p.startsAt < now ? " – running now" : ""}
+              <Field label="No classes from" name="fromTime" hint="A class that has already started carries on.">
+                <Select id="fromTime" name="fromTime" defaultValue={preselect ?? undefined}>
+                  {open.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                      {t < now ? " – running now" : ""}
                     </option>
                   ))}
                 </Select>

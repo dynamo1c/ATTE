@@ -158,17 +158,17 @@ async function register(me: CurrentStaff, sp: Params): Promise<ExportResult> {
   const month = monthRange(sp.month);
   if (!month) return { ok: false, status: 404, error: "Choose a month." };
   const data = await getClassAttendance(c.cls.id, { from: month.from, to: month.to, detailFrom: month.from });
-  const { rows: sessions } = await getDb().execute<{ id: number; date: string; period: number; subject: string; component: string; batch_scope: string }>(sql`
-    SELECT cs.id, to_char(cs.date, 'YYYY-MM-DD') AS date, cs.start_period AS period, c.short_name AS subject, cs.component::text, cs.batch_scope::text
+  const { rows: sessions } = await getDb().execute<{ id: number; date: string; time: string; subject: string; component: string; batch_scope: string }>(sql`
+    SELECT cs.id, to_char(cs.date, 'YYYY-MM-DD') AS date, to_char(cs.starts_at, 'HH24:MI') AS time, c.short_name AS subject, cs.component::text, cs.batch_scope::text
     FROM class_session cs JOIN course_offering o ON o.id = cs.offering_id JOIN course c ON c.id = o.course_id
     WHERE o.class_group_id = ${c.cls.id} AND cs.date BETWEEN ${month.from}::date AND ${data.to}::date AND cs.status IN ('HELD', 'SCHEDULED')
-    ORDER BY cs.date, cs.start_period, c.short_name`);
+    ORDER BY cs.date, cs.starts_at, c.short_name`);
   const students = [...data.students.filter(isCurrent), ...data.students.filter((s) => !isCurrent(s))].filter((s) => s.outcomes?.length);
   const label = new Date(`${month.from}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", month: "long", year: "numeric" });
   const head = (s: (typeof sessions)[number]) => {
     const d = new Date(`${s.date}T00:00:00Z`);
     const day = `${d.getUTCDate()} ${d.toLocaleDateString("en-IN", { timeZone: "UTC", weekday: "short" })}`;
-    return `${day}\nP${s.period}\n${s.subject}${s.component === "PRACTICAL" ? " lab" : ""}${s.batch_scope !== "ALL" ? ` ${s.batch_scope}` : ""}`;
+    return `${day}\n${s.time}\n${s.subject}${s.component === "PRACTICAL" ? " lab" : ""}${s.batch_scope !== "ALL" ? ` ${s.batch_scope}` : ""}`;
   };
   return {
     ok: true,

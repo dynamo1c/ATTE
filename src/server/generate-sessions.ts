@@ -12,7 +12,7 @@ import { and, asc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { calendarDay, classGroup, classSession, dayEnd, term, timetableSlot, timetableVersion } from "@/db/schema";
 import { resolveDay, type CalendarEntry } from "@/lib/domain/calendar";
-import { dateRange, type IsoDate } from "@/lib/domain/dates";
+import { dateRange, hhmm, type IsoDate } from "@/lib/domain/dates";
 import { dayEndIndex, dayEndReasonPrefix, stopsSession } from "@/lib/domain/day-end";
 import { planSessionsForDay, type VersionDef } from "@/lib/domain/timetable";
 
@@ -54,10 +54,10 @@ export async function generateSessions(db: Db, opts: { classIds?: number[]; unti
     await db.select().from(calendarDay).where(and(gte(calendarDay.date, minStart), lte(calendarDay.date, opts.until)))
   ).map((e) => ({ date: e.date, type: e.type, followsWeekday: e.followsWeekday, departmentId: e.departmentId, classGroupId: e.classGroupId, note: e.note }));
 
-  // A day ended early: classes from that period are created already cancelled (undo restores them like the rest).
+  // A day ended early: classes from that time are created already cancelled (undo restores them like the rest).
   const ended = dayEndIndex(
     await db
-      .select({ id: dayEnd.id, classGroupId: dayEnd.classGroupId, date: dayEnd.date, fromPeriod: dayEnd.fromPeriod, note: dayEnd.note })
+      .select({ id: dayEnd.id, classGroupId: dayEnd.classGroupId, date: dayEnd.date, fromTime: dayEnd.fromTime, note: dayEnd.note })
       .from(dayEnd)
       .where(and(inArray(dayEnd.classGroupId, classes.map((c) => c.id)), gte(dayEnd.date, minStart), lte(dayEnd.date, opts.until))),
   );
@@ -84,7 +84,7 @@ export async function generateSessions(db: Db, opts: { classIds?: number[]; unti
         .values(
           missing.slice(i, i + 1000).map((p) => {
             const end = ended(c.id, p.date);
-            return stopsSession(end?.fromPeriod, p.startPeriod)
+            return stopsSession(end && hhmm(end.fromTime), p.startsAt)
               ? { ...p, source: "TIMETABLE" as const, status: "CANCELLED" as const, statusReason: `${dayEndReasonPrefix(end!.id)} ${end!.note ?? "no more classes today"}` }
               : { ...p, source: "TIMETABLE" as const, status: "SCHEDULED" as const };
           }),
@@ -108,6 +108,6 @@ export async function loadVersions(db: Pick<Db, "select">, classId: number): Pro
     effectiveFrom: v.effectiveFrom,
     slots: slots
       .filter((s) => s.versionId === v.id)
-      .map((s) => ({ id: s.id, weekday: s.weekday, startPeriod: s.startPeriod, endPeriod: s.endPeriod, kind: s.kind, offeringId: s.offeringId, component: s.component, batchScope: s.batchScope })),
+      .map((s) => ({ id: s.id, weekday: s.weekday, startsAt: hhmm(s.startsAt), endsAt: hhmm(s.endsAt), kind: s.kind, offeringId: s.offeringId, component: s.component, batchScope: s.batchScope })),
   }));
 }

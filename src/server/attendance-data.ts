@@ -8,8 +8,6 @@ import type { Mark } from "@/lib/domain/marking";
 export interface SessionContext {
   id: number;
   date: string;
-  startPeriod: number;
-  endPeriod: number;
   startsAt: string;
   endsAt: string;
   component: "THEORY" | "PRACTICAL";
@@ -34,8 +32,6 @@ export async function getSessionContext(sessionId: number): Promise<SessionConte
   const { rows } = await getDb().execute<{
     id: number;
     date: string;
-    start_period: number;
-    end_period: number;
     starts_at: string;
     ends_at: string;
     component: SessionContext["component"];
@@ -55,8 +51,8 @@ export async function getSessionContext(sessionId: number): Promise<SessionConte
     assigned_ids: number[] | null;
     assigned_names: string | null;
   }>(sql`
-    SELECT cs.id, to_char(cs.date, 'YYYY-MM-DD') AS date, cs.start_period, cs.end_period,
-           to_char(ps.starts_at, 'HH24:MI') AS starts_at, to_char(pe.ends_at, 'HH24:MI') AS ends_at,
+    SELECT cs.id, to_char(cs.date, 'YYYY-MM-DD') AS date,
+           to_char(cs.starts_at, 'HH24:MI') AS starts_at, to_char(cs.ends_at, 'HH24:MI') AS ends_at,
            cs.component, cs.batch_scope, cs.status, cs.status_reason, cs.version,
            ms.name AS marked_by, cs.marked_by AS marked_by_id, to_char(cs.marked_at AT TIME ZONE 'Asia/Kolkata', 'DD Mon, HH24:MI') AS marked_at,
            o.id AS offering_id, c.short_name AS subject, c.name AS subject_name,
@@ -70,8 +66,6 @@ export async function getSessionContext(sessionId: number): Promise<SessionConte
     JOIN course c ON c.id = o.course_id
     JOIN class_group cg ON cg.id = o.class_group_id
     JOIN department d ON d.id = cg.department_id
-    JOIN period ps ON ps.ordinal = cs.start_period
-    JOIN period pe ON pe.ordinal = cs.end_period
     LEFT JOIN staff ms ON ms.id = cs.marked_by
     WHERE cs.id = ${sessionId}`);
   const r = rows[0];
@@ -79,8 +73,6 @@ export async function getSessionContext(sessionId: number): Promise<SessionConte
   return {
     id: r.id,
     date: r.date,
-    startPeriod: r.start_period,
-    endPeriod: r.end_period,
     startsAt: r.starts_at,
     endsAt: r.ends_at,
     component: r.component,
@@ -142,7 +134,6 @@ export async function getRoster(s: SessionContext): Promise<RosterRow[]> {
 export type SessionListRow = {
   id: number;
   date: string;
-  start_period: number;
   starts_at: string;
   status: string;
   component: string;
@@ -181,7 +172,6 @@ export async function countPendingSessions(a: Actor, opts: { from: string; to: s
     SELECT count(*)::int AS n FROM class_session cs
     JOIN course_offering o ON o.id = cs.offering_id
     JOIN class_group cg ON cg.id = o.class_group_id
-    JOIN period p ON p.ordinal = cs.start_period
     WHERE cs.date BETWEEN ${opts.from}::date AND ${opts.to}::date AND cs.status = 'SCHEDULED' AND ${STARTED} AND ${sessionScope(a, opts.scope)}`);
   return r.n;
 }
@@ -193,7 +183,7 @@ export async function countPendingSessions(a: Actor, opts: { from: string; to: s
  */
 export async function listSessions(a: Actor, opts: { from: string; to: string; scope: "mine" | "department"; onlyPending: boolean; classId?: number | null }): Promise<SessionListRow[]> {
   const { rows } = await getDb().execute<SessionListRow>(sql`
-    SELECT cs.id, to_char(cs.date, 'YYYY-MM-DD') AS date, cs.start_period, to_char(p.starts_at, 'HH24:MI') AS starts_at,
+    SELECT cs.id, to_char(cs.date, 'YYYY-MM-DD') AS date, to_char(cs.starts_at, 'HH24:MI') AS starts_at,
            cs.status, cs.component, cs.batch_scope, c.short_name AS subject, d.code || ' Sem ' || cg.semester AS class_name, cg.id AS class_id,
            EXISTS (SELECT 1 FROM teaching_assignment ta WHERE ta.offering_id = cs.offering_id AND ta.component = cs.component
                     AND ta.batch_scope IN ('ALL', cs.batch_scope) AND ta.staff_id = ${a.staffId}) AS mine,
@@ -203,12 +193,11 @@ export async function listSessions(a: Actor, opts: { from: string; to: string; s
     JOIN course c ON c.id = o.course_id
     JOIN class_group cg ON cg.id = o.class_group_id
     JOIN department d ON d.id = cg.department_id
-    JOIN period p ON p.ordinal = cs.start_period
     WHERE cs.date BETWEEN ${opts.from}::date AND ${opts.to}::date
       AND ${sessionScope(a, opts.scope)}
       ${opts.onlyPending ? sql`AND cs.status = 'SCHEDULED' AND ${STARTED}` : sql``}
       ${opts.classId ? sql`AND cg.id = ${opts.classId}` : sql``}
-    ORDER BY cs.date DESC, cs.start_period, d.code, cg.semester
+    ORDER BY cs.date DESC, cs.starts_at, d.code, cg.semester
     LIMIT ${SESSION_LIST_LIMIT}`);
   return rows;
 }

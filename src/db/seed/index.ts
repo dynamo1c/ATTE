@@ -22,7 +22,7 @@ import { sql } from "drizzle-orm";
 import { createDb, createPool, type Db } from "../client";
 import * as t from "../schema";
 import { resolveDay, type CalendarEntry } from "@/lib/domain/calendar";
-import { addDays, dateRange, isoWeekday, todayIn, type IsoDate } from "@/lib/domain/dates";
+import { addDays, dateRange, hhmm, isoWeekday, todayIn, type IsoDate } from "@/lib/domain/dates";
 import { sessionAppliesTo, type Batch, type MembershipFact } from "@/lib/domain/attendance";
 import { formatRegNo } from "@/lib/domain/regNo";
 import { normalizeIndianMobile } from "@/lib/domain/phone";
@@ -125,15 +125,6 @@ async function seed(tx: Tx, until: IsoDate) {
   // --- College configuration -------------------------------------------------
   // demoData: marks this as the dummy college (login hints; real messages to everyone are refused).
   await tx.insert(t.collegeSettings).values({ id: 1, collegeCode: COLLEGE_CODE, name: "MEI Polytechnic, Bengaluru", demoData: true });
-  await tx.insert(t.period).values([
-    { ordinal: 1, label: "P1", startsAt: "09:00", endsAt: "10:00" },
-    { ordinal: 2, label: "P2", startsAt: "10:00", endsAt: "11:00" },
-    { ordinal: 3, label: "P3", startsAt: "11:00", endsAt: "12:00" },
-    { ordinal: 4, label: "P4", startsAt: "12:00", endsAt: "13:00" },
-    { ordinal: 5, label: "P5", startsAt: "13:30", endsAt: "14:30" },
-    { ordinal: 6, label: "P6", startsAt: "14:30", endsAt: "15:30" },
-    { ordinal: 7, label: "P7", startsAt: "15:30", endsAt: "16:30" },
-  ]);
   // [OPEN] PLAN.md §14 Q7 — defaults until the college decides.
   await tx.insert(t.leavePolicy).values([
     { type: "MEDICAL", countsAs: "ABSENT" },
@@ -301,8 +292,8 @@ async function seed(tx: Tx, until: IsoDate) {
         c.slots.map((s) => ({
           versionId: version.id,
           weekday: s.weekday,
-          startPeriod: s.startPeriod,
-          endPeriod: s.endPeriod,
+          startsAt: s.startsAt,
+          endsAt: s.endsAt,
           kind: s.kind,
           offeringId: s.subjectKey ? c.offeringIds[Number(s.subjectKey.slice(1)) - 1] : null,
           component: s.component,
@@ -313,8 +304,8 @@ async function seed(tx: Tx, until: IsoDate) {
     const slots: SlotDef[] = slotRows.map((r) => ({
       id: r.id,
       weekday: r.weekday,
-      startPeriod: r.startPeriod,
-      endPeriod: r.endPeriod,
+      startsAt: hhmm(r.startsAt),
+      endsAt: hhmm(r.endsAt),
       kind: r.kind,
       offeringId: r.offeringId,
       component: r.component,
@@ -538,8 +529,8 @@ async function seed(tx: Tx, until: IsoDate) {
           component: p.component,
           batchScope: p.batchScope,
           date,
-          startPeriod: p.startPeriod,
-          endPeriod: p.endPeriod,
+          startsAt: p.startsAt,
+          endsAt: p.endsAt,
           source: "TIMETABLE",
           slotId: p.slotId,
           status,

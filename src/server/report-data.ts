@@ -89,7 +89,7 @@ export async function loadUnentered(actor: Actor, classes: readonly ClassRow[]) 
   // Counts are only complete if every class up to today exists (the nightly job may not have run).
   await generateSessions(getDb(), { classIds: visibleDepartmentIds(actor) === null ? undefined : classes.map((c) => c.id), until: today, reuse: true });
   const { rows } = await getDb().execute<UnenteredRow>(sql`
-    SELECT cs.id AS session_id, to_char(cs.date, 'YYYY-MM-DD') AS date, to_char(p.starts_at, 'HH24:MI') AS starts_at,
+    SELECT cs.id AS session_id, to_char(cs.date, 'YYYY-MM-DD') AS date, to_char(cs.starts_at, 'HH24:MI') AS starts_at,
            c.short_name AS subject, cs.component::text, cs.batch_scope::text, d.code || ' Sem ' || cg.semester AS class_name,
            st.id AS staff_id, st.name AS staff_name, sd.code AS staff_dept
     FROM class_session cs
@@ -97,13 +97,12 @@ export async function loadUnentered(actor: Actor, classes: readonly ClassRow[]) 
     JOIN course c ON c.id = o.course_id
     JOIN class_group cg ON cg.id = o.class_group_id
     JOIN department d ON d.id = cg.department_id
-    JOIN period p ON p.ordinal = cs.start_period
     LEFT JOIN teaching_assignment ta ON ta.offering_id = cs.offering_id AND ta.component = cs.component AND ta.batch_scope IN ('ALL', cs.batch_scope)
     LEFT JOIN staff st ON st.id = ta.staff_id
     LEFT JOIN department sd ON sd.id = st.department_id
     WHERE cs.status = 'SCHEDULED' AND cs.date <= ${today}::date AND ${STARTED}
       AND cg.id IN (${sql.join(classes.map((c) => sql`${c.id}`), sql`, `)})
-    ORDER BY cs.date, cs.start_period
+    ORDER BY cs.date, cs.starts_at
     LIMIT ${UNENTERED_LIMIT}`);
   return { rows, today };
 }

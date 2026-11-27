@@ -9,21 +9,20 @@ import { getDb } from "@/db/client";
 import { resolveDay } from "@/lib/domain/calendar";
 import { activeVersion } from "@/lib/domain/timetable";
 import type { IsoDate } from "@/lib/domain/dates";
-import { listPeriods, listSlots, listVersions, type SlotRow } from "./class-data";
+import { listSlots, listVersions, type SlotRow } from "./class-data";
 
 export interface PortalTimetable {
   batch: "B1" | "B2" | null;
   effectiveFrom: IsoDate | null;
   /** A newer timetable that starts later, if one is ready. */
   nextFrom: IsoDate | null;
-  periods: { ordinal: number; startsAt: string; endsAt: string }[];
   /** Mon (1) … Sat (6): this student's periods. */
   week: Record<number, SlotRow[]>;
   today: {
     classesRun: boolean;
     note: string | null;
     weekday: number | null;
-    endedEarly: { fromPeriod: number; note: string | null } | null;
+    endedEarly: { fromTime: string; note: string | null } | null;
     /** slot id → status of today's class, when it isn't simply on. */
     status: Record<number, { status: "CANCELLED" | "NOT_HELD"; reason: string | null }>;
   };
@@ -34,9 +33,8 @@ export const forBatch = (scope: "ALL" | "B1" | "B2", batch: "B1" | "B2" | null) 
 
 export async function portalTimetable(child: { id: number; classId: number; departmentId: number }, today: IsoDate): Promise<PortalTimetable> {
   const db = getDb();
-  const [versions, periods, batchRows, calendar, ends, sessions] = await Promise.all([
+  const [versions, batchRows, calendar, ends, sessions] = await Promise.all([
     listVersions(child.classId),
-    listPeriods(),
     db.execute<{ batch: "B1" | "B2" }>(sql`
       SELECT b.batch FROM batch_assignment b JOIN class_membership m ON m.id = b.membership_id
       WHERE m.student_id = ${child.id} AND m.class_group_id = ${child.classId} AND b.effective_from <= ${today}::date
@@ -44,7 +42,7 @@ export async function portalTimetable(child: { id: number; classId: number; depa
     db.execute<{ date: string; type: "WORKING" | "HOLIDAY" | "EXAM" | "EVENT"; followsWeekday: number | null; departmentId: number | null; classGroupId: number | null; note: string | null }>(sql`
       SELECT to_char(date, 'YYYY-MM-DD') AS date, type, follows_weekday AS "followsWeekday", department_id AS "departmentId", class_group_id AS "classGroupId", note
       FROM calendar_day WHERE date = ${today}::date`),
-    db.execute<{ fromPeriod: number; note: string | null }>(sql`SELECT from_period AS "fromPeriod", note FROM day_end WHERE class_group_id = ${child.classId} AND date = ${today}::date`),
+    db.execute<{ fromTime: string; note: string | null }>(sql`SELECT to_char(from_time, 'HH24:MI') AS "fromTime", note FROM day_end WHERE class_group_id = ${child.classId} AND date = ${today}::date`),
     db.execute<{ slotId: number; status: "CANCELLED" | "NOT_HELD"; reason: string | null }>(sql`
       SELECT cs.slot_id AS "slotId", cs.status::text AS status, cs.status_reason AS reason
       FROM class_session cs JOIN course_offering o ON o.id = cs.offering_id
@@ -61,7 +59,6 @@ export async function portalTimetable(child: { id: number; classId: number; depa
     batch,
     effectiveFrom: current?.effectiveFrom ?? null,
     nextFrom: next?.effectiveFrom ?? null,
-    periods: periods.map((p) => ({ ordinal: p.ordinal, startsAt: p.startsAt.slice(0, 5), endsAt: p.endsAt.slice(0, 5) })),
     week,
     today: {
       classesRun: day.classesRun,

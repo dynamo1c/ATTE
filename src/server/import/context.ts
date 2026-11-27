@@ -105,7 +105,7 @@ export async function timetableContext(db: DbOrTx, term: { id: number; startsOn:
     db,
     sql`SELECT o.class_group_id AS "classId", o.id AS "offeringId", o.course_id AS "courseId" FROM course_offering o JOIN class_group cg ON cg.id = o.class_group_id WHERE cg.term_id = ${term.id}`,
   );
-  // Teachers' periods in each class's timetable in force on the start date.
+  // Teachers' classes in each class's timetable in force on the start date.
   const busy = await rows<TimetableContext["busy"][number]>(
     db,
     sql`WITH active AS (
@@ -113,7 +113,7 @@ export async function timetableContext(db: DbOrTx, term: { id: number; startsOn:
           JOIN class_group cg ON cg.id = v.class_group_id
           WHERE cg.term_id = ${term.id} AND v.effective_from <= ${effectiveFrom}::date
           ORDER BY v.class_group_id, v.effective_from DESC)
-        SELECT a.class_group_id AS "classId", d.code || ' Sem ' || cg.semester AS label, ts.weekday, ts.start_period AS "startPeriod", ts.end_period AS "endPeriod",
+        SELECT a.class_group_id AS "classId", d.code || ' Sem ' || cg.semester AS label, ts.weekday, to_char(ts.starts_at, 'HH24:MI') AS "startsAt", to_char(ts.ends_at, 'HH24:MI') AS "endsAt",
                ta.staff_id AS "staffId", c.short_name AS subject
         FROM active a JOIN timetable_slot ts ON ts.version_id = a.id
         JOIN teaching_assignment ta ON ta.offering_id = ts.offering_id AND ta.component = ts.component AND ta.batch_scope IN ('ALL', ts.batch_scope)
@@ -124,7 +124,6 @@ export async function timetableContext(db: DbOrTx, term: { id: number; startsOn:
     effectiveFrom,
     today,
     term: { startsOn: term.startsOn, endsOn: term.endsOn },
-    periods: (await rows<{ ordinal: number }>(db, sql`SELECT ordinal FROM period ORDER BY ordinal`)).map((p) => p.ordinal),
     departments: await departments(db),
     classes: cls.map((c) => ({
       ...c,

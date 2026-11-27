@@ -8,7 +8,7 @@
  * - Optional `confirm` prompt for destructive actions.
  */
 import Link from "next/link";
-import { createContext, startTransition, use, useActionState, useEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import { createContext, startTransition, use, useActionState, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { ActionState } from "@/lib/action-state";
 import { buttonClass } from "./ui";
 
@@ -23,6 +23,7 @@ export function ActionForm({
   confirm,
   resetOnSuccess = false,
   hideMessages = false,
+  onSuccess,
 }: {
   action: Action;
   children: ReactNode;
@@ -30,12 +31,22 @@ export function ActionForm({
   confirm?: string;
   resetOnSuccess?: boolean;
   hideMessages?: boolean;
+  /** Called after a successful save (e.g. to close a dialog). */
+  onSuccess?: () => void;
 }) {
   const [state, dispatch, pending] = useActionState(action, null);
   const formRef = useRef<HTMLFormElement>(null);
+  // In-page confirm: window.confirm is silently blocked in some in-app browsers and installed web apps.
+  const [asking, setAsking] = useState<FormData | null>(null);
+  // Latest callback without re-running the effect on every render (it fires once per successful save).
+  const onSuccessRef = useRef(onSuccess);
+  useEffect(() => {
+    onSuccessRef.current = onSuccess;
+  });
 
   useEffect(() => {
     if (state?.ok && resetOnSuccess) formRef.current?.reset();
+    if (state?.ok) onSuccessRef.current?.();
   }, [state, resetOnSuccess]);
 
   return (
@@ -47,13 +58,34 @@ export function ActionForm({
         onSubmit={(e) => {
           e.preventDefault();
           if (pending) return;
-          if (confirm && !window.confirm(confirm)) return;
           const fd = new FormData(e.currentTarget);
+          if (confirm) return setAsking(fd);
           startTransition(() => dispatch(fd));
         }}
       >
         {children}
-        {!hideMessages && <FormMessage />}
+        {asking && (
+          <div role="alertdialog" aria-label={confirm} className="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+            <p>{confirm}</p>
+            <div className="mt-2 flex gap-2">
+              <button
+                type="button"
+                autoFocus
+                className={buttonClass("danger", "sm")}
+                onClick={() => {
+                  startTransition(() => dispatch(asking));
+                  setAsking(null);
+                }}
+              >
+                Yes
+              </button>
+              <button type="button" className={buttonClass("secondary", "sm")} onClick={() => setAsking(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+        {!hideMessages && !asking && <FormMessage />}
       </form>
     </FormCtx>
   );

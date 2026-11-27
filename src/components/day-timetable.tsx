@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { dayBlocks, rowSlots, type Slot } from "@/lib/domain/day-grid";
+import { dayBlocks, gridColumns, rowSlots, type Slot } from "@/lib/domain/day-grid";
 import type { LockState } from "@/lib/domain/marking";
 import type { DayPeriod } from "@/server/department-day";
 
@@ -9,13 +9,6 @@ export interface GridClass {
   classTeacher: string | null;
 }
 
-export interface GridPeriod {
-  ordinal: number;
-  /** "09:00" */
-  startsAt: string;
-  endsAt: string;
-}
-
 /** 12-hour label like the printed timetable: "9:00", "1:30". */
 const short = (t: string) => {
   const [h, m] = t.split(":").map(Number);
@@ -23,15 +16,19 @@ const short = (t: string) => {
 };
 
 /**
- * One day of a department's timetable as a grid, like the printed sheet: classes down the side, periods
- * across (with the lunch break). On a phone it turns round: periods down the side, one column per class.
+ * One day of a department's timetable as a grid, like the printed sheet: classes down the side, one
+ * column per start time across (with breaks). On a phone it turns round: times down the side, one column per class.
  * Every class period is a link to its attendance page.
  */
-export function DayTimetable({ classes, periods, sessions, now, lock, viewerId, past }: { classes: GridClass[]; periods: GridPeriod[]; sessions: DayPeriod[]; now: string; lock: LockState; viewerId: number; past: boolean }) {
-  const ordinals = periods.map((p) => p.ordinal);
-  const slotsByClass = new Map(classes.map((c) => [c.id, rowSlots(ordinals, dayBlocks(sessions.filter((s) => s.classId === c.id)))]));
-  // A lunch (or any) break sits between two periods whose times don't touch.
-  const breakAfter = new Set(periods.filter((p, i) => periods[i + 1] && periods[i + 1].startsAt !== p.endsAt).map((p) => p.ordinal));
+export function DayTimetable({ classes, sessions, now, lock, viewerId, past }: { classes: GridClass[]; sessions: DayPeriod[]; now: string; lock: LockState; viewerId: number; past: boolean }) {
+  // Columns are the start times teachers gave; a column ends at the next start (or its classes' end).
+  const periods = gridColumns(sessions).map((startsAt, i, all) => {
+    const endsAt = sessions.filter((s) => s.startsAt === startsAt).map((s) => s.endsAt).sort().at(-1)!;
+    return { startsAt, endsAt: all[i + 1] && all[i + 1] < endsAt ? all[i + 1] : endsAt };
+  });
+  const slotsByClass = new Map(classes.map((c) => [c.id, rowSlots(periods.map((p) => p.startsAt), dayBlocks(sessions.filter((s) => s.classId === c.id)))]));
+  // A break sits before a start time that no class has reached by then (nothing running up to it).
+  const breakAfter = new Set(periods.filter((p, i) => periods[i + 1] && !sessions.some((s) => s.startsAt <= p.startsAt && s.endsAt >= periods[i + 1].startsAt)).map((p) => p.startsAt));
   const cell = (slot: Slot<DayPeriod>) => (slot.kind === "block" ? <Block sessions={slot.block.sessions} now={now} lock={lock} viewerId={viewerId} past={past} /> : null);
 
   return (
@@ -41,16 +38,16 @@ export function DayTimetable({ classes, periods, sessions, now, lock, viewerId, 
         <table className="w-full table-fixed border-collapse text-xs">
           <colgroup>
             <col className="w-24" />
-            {periods.map((p) => [<col key={p.ordinal} />, breakAfter.has(p.ordinal) ? <col key={`b${p.ordinal}`} className="w-6" /> : null])}
+            {periods.map((p) => [<col key={p.startsAt} />, breakAfter.has(p.startsAt) ? <col key={`b${p.startsAt}`} className="w-6" /> : null])}
           </colgroup>
           <thead>
             <tr className="bg-slate-50 text-slate-600">
               <th className="border-b border-slate-200 px-2 py-2 text-left font-medium">Class</th>
               {periods.map((p) => [
-                <th key={p.ordinal} className="border-b border-l border-slate-200 px-1 py-2 text-center font-medium tabular-nums">
+                <th key={p.startsAt} className="border-b border-l border-slate-200 px-1 py-2 text-center font-medium tabular-nums">
                   {short(p.startsAt)}–{short(p.endsAt)}
                 </th>,
-                breakAfter.has(p.ordinal) ? <th key={`b${p.ordinal}`} className="border-b border-l border-slate-200" aria-label="Lunch" /> : null,
+                breakAfter.has(p.startsAt) ? <th key={`b${p.startsAt}`} className="border-b border-l border-slate-200" aria-label="Break" /> : null,
               ])}
             </tr>
           </thead>
@@ -63,16 +60,16 @@ export function DayTimetable({ classes, periods, sessions, now, lock, viewerId, 
                 </th>
                 {slotsByClass.get(c.id)!.map((slot, i) => {
                   const p = periods[i];
-                  const lunch = breakAfter.has(p.ordinal) ? (
+                  const lunch = breakAfter.has(p.startsAt) ? (
                     row === 0 ? (
-                      <td key={`b${p.ordinal}`} rowSpan={classes.length} className="border-b border-l border-slate-200 bg-slate-50 text-center align-middle text-[0.6875rem] font-medium uppercase leading-3 tracking-widest text-slate-400 [writing-mode:vertical-rl]">
-                        Lunch
+                      <td key={`b${p.startsAt}`} rowSpan={classes.length} className="border-b border-l border-slate-200 bg-slate-50 text-center align-middle text-[0.6875rem] font-medium uppercase leading-3 tracking-widest text-slate-400 [writing-mode:vertical-rl]">
+                        Break
                       </td>
                     ) : null
                   ) : null;
                   if (slot.kind === "covered") return lunch;
                   return [
-                    <td key={p.ordinal} colSpan={slot.kind === "block" ? slot.span : 1} className="border-b border-l border-slate-200 p-1">
+                    <td key={p.startsAt} colSpan={slot.kind === "block" ? slot.span : 1} className="border-b border-l border-slate-200 p-1">
                       {cell(slot)}
                     </td>,
                     lunch,
@@ -105,7 +102,7 @@ export function DayTimetable({ classes, periods, sessions, now, lock, viewerId, 
           </thead>
           <tbody>
             {periods.map((p, i) => [
-              <tr key={p.ordinal} className="align-top">
+              <tr key={p.startsAt} className="align-top">
                 <th scope="row" className="border-b border-slate-200 px-1 py-2 text-left font-medium tabular-nums text-slate-500">
                   {short(p.startsAt)}
                 </th>
@@ -119,10 +116,10 @@ export function DayTimetable({ classes, periods, sessions, now, lock, viewerId, 
                   );
                 })}
               </tr>,
-              breakAfter.has(p.ordinal) ? (
-                <tr key={`b${p.ordinal}`}>
+              breakAfter.has(p.startsAt) ? (
+                <tr key={`b${p.startsAt}`}>
                   <td colSpan={classes.length + 1} className="border-b border-slate-200 bg-slate-50 py-1 text-center text-[0.6875rem] font-medium uppercase tracking-widest text-slate-400">
-                    Lunch
+                    Break
                   </td>
                 </tr>
               ) : null,

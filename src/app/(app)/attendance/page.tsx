@@ -10,7 +10,6 @@ import { lockState } from "@/lib/domain/marking";
 import { generateSessions } from "@/server/generate-sessions";
 import { listSessions, markableClassIds, SESSION_LIST_LIMIT } from "@/server/attendance-data";
 import { requireStaff } from "@/server/current";
-import { listPeriods } from "@/server/class-data";
 import { departmentDay } from "@/server/department-day";
 import { getCurrentTerm, getSettings, listClasses, listDepartments } from "@/server/queries";
 import { DayEndPanel } from "./day-end-panel";
@@ -149,7 +148,7 @@ export default async function AttendancePage(props: PageProps<"/attendance">) {
             </span>
           </p>
           {grid.dept && grid.classes.length > 0 && day === today && (
-            <DayEndPanel actor={me.actor} departmentId={grid.dept.id} classes={grid.classes} periods={grid.periods} now={now} today={today} />
+            <DayEndPanel actor={me.actor} departmentId={grid.dept.id} classes={grid.classes} times={grid.sessions} now={now} today={today} />
           )}
           {!grid.dept || grid.classes.length === 0 ? (
             <Card>
@@ -162,7 +161,6 @@ export default async function AttendancePage(props: PageProps<"/attendance">) {
           ) : (
             <DayTimetable
               classes={grid.classes}
-              periods={grid.periods}
               sessions={grid.sessions}
               now={day === today ? now : "24:00"}
               lock={lockState(day, today, settings.attendanceLockDays)}
@@ -259,14 +257,12 @@ async function loadGrid(actor: Parameters<typeof coverDepartmentIds>[0], viewerI
   const term = await getCurrentTerm();
   const departments = (await listDepartments()).filter((d) => cover === null || cover.includes(d.id));
   const dept = departments.find((d) => String(d.id) === deptParam) ?? departments[0];
-  if (!term || !dept) return { departments, dept: null, classes: [], periods: [], sessions: [] };
-  const [classRows, periodRows] = await Promise.all([listClasses(term.id, { departmentIds: [dept.id] }), listPeriods()]);
-  const sessions = await departmentDay(term.id, day, [dept.id], viewerId);
+  if (!term || !dept) return { departments, dept: null, classes: [], sessions: [] };
+  const [classRows, sessions] = await Promise.all([listClasses(term.id, { departmentIds: [dept.id] }), departmentDay(term.id, day, [dept.id], viewerId)]);
   return {
     departments,
     dept,
     classes: classRows.map((c) => ({ id: c.id, label: `Sem ${c.semester}`, classTeacher: c.classTeacher })),
-    periods: periodRows.map((p) => ({ ordinal: p.ordinal, startsAt: p.startsAt.slice(0, 5), endsAt: p.endsAt.slice(0, 5) })),
     sessions,
   };
 }

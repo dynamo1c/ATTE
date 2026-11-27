@@ -7,8 +7,9 @@ export type BatchScope = "ALL" | "B1" | "B2";
 export interface SlotDef {
   id: number;
   weekday: number;
-  startPeriod: number;
-  endPeriod: number;
+  /** "HH:MM", college time. */
+  startsAt: string;
+  endsAt: string;
   kind: "CLASS" | "ACTIVITY";
   offeringId: number | null;
   component: Component | null;
@@ -27,8 +28,8 @@ export interface PlannedSession {
   component: Component;
   batchScope: BatchScope;
   date: IsoDate;
-  startPeriod: number;
-  endPeriod: number;
+  startsAt: string;
+  endsAt: string;
 }
 
 /** The timetable version in force on `date`: latest effective_from on or before it. */
@@ -57,8 +58,8 @@ export function planSessionsForDay(day: ResolvedDay, versions: readonly VersionD
       component: s.component!,
       batchScope: s.batchScope,
       date: day.date,
-      startPeriod: s.startPeriod,
-      endPeriod: s.endPeriod,
+      startsAt: s.startsAt,
+      endsAt: s.endsAt,
     }));
 }
 
@@ -90,6 +91,11 @@ export interface SlotConflict {
   reason: string;
 }
 
+/** Two classes overlap when one starts before the other ends ("10:00–11:00" and "11:00–12:00" do not). */
+export function timesOverlap(a: { startsAt: string; endsAt: string }, b: { startsAt: string; endsAt: string }): boolean {
+  return a.startsAt < b.endsAt && b.startsAt < a.endsAt;
+}
+
 function scopesClash(a: BatchScope, b: BatchScope): boolean {
   return a === "ALL" || b === "ALL" || a === b;
 }
@@ -102,11 +108,22 @@ export function findSlotConflicts(slots: readonly SlotDef[]): SlotConflict[] {
       const a = slots[i];
       const b = slots[j];
       if (a.weekday !== b.weekday) continue;
-      const overlap = a.startPeriod <= b.endPeriod && b.startPeriod <= a.endPeriod;
-      if (overlap && scopesClash(a.batchScope, b.batchScope)) {
-        conflicts.push({ a, b, reason: `Weekday ${a.weekday}: periods ${a.startPeriod}-${a.endPeriod} and ${b.startPeriod}-${b.endPeriod} overlap for ${a.batchScope}/${b.batchScope}` });
+      if (timesOverlap(a, b) && scopesClash(a.batchScope, b.batchScope)) {
+        conflicts.push({ a, b, reason: `Weekday ${a.weekday}: ${a.startsAt}–${a.endsAt} and ${b.startsAt}–${b.endsAt} overlap for ${a.batchScope}/${b.batchScope}` });
       }
     }
   }
   return conflicts;
+}
+
+/**
+ * Who can still be given a class at this time (grid editor): nothing if the whole class is busy,
+ * the other lab batch if one batch is busy, anyone if the time is free.
+ */
+export function freeScopes(slots: readonly Pick<SlotDef, "weekday" | "startsAt" | "endsAt" | "batchScope">[], weekday: number, time: { startsAt: string; endsAt: string }): BatchScope[] {
+  const here = slots.filter((s) => s.weekday === weekday && timesOverlap(s, time));
+  if (here.some((s) => s.batchScope === "ALL")) return [];
+  const taken = new Set(here.map((s) => s.batchScope));
+  if (taken.size === 0) return ["ALL", "B1", "B2"];
+  return (["B1", "B2"] as const).filter((b) => !taken.has(b));
 }

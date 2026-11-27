@@ -33,7 +33,7 @@ export interface LeaveRef {
 export interface MissedClass {
   date: IsoDate;
   startsAt: string;
-  periods: string;
+  endsAt: string;
   className: string;
   subject: string;
   component: "THEORY" | "PRACTICAL";
@@ -78,8 +78,6 @@ export async function classesDuringLeaves(leaves: readonly LeaveRef[]): Promise<
       AND t.starts_on <= ${to} AND t.ends_on >= ${from}`);
   if (!teaching.length) return out;
 
-  const { rows: periods } = await db.execute<{ ordinal: number; label: string; starts_at: string }>(sql`SELECT ordinal, label, starts_at::text FROM period`);
-  const period = new Map(periods.map((p) => [p.ordinal, p]));
   const calendar: CalendarEntry[] = (await db.select().from(calendarDay).where(and(gte(calendarDay.date, from), lte(calendarDay.date, to)))).map((e) => ({
     date: e.date,
     type: e.type,
@@ -101,13 +99,11 @@ export async function classesDuringLeaves(leaves: readonly LeaveRef[]): Promise<
         const day = resolveDay(date, calendar, { departmentId: info.department_id, classGroupId: classId });
         for (const p of planSessionsForDay(day, versions.get(classId) ?? [])) {
           const a = mine.find((t) => t.offering_id === p.offeringId && t.component === p.component && (t.batch_scope === "ALL" || t.batch_scope === p.batchScope));
-          const start = period.get(p.startPeriod);
-          if (!a || !start || !leaveCoversClass(l, date, start.starts_at)) continue;
-          const end = period.get(p.endPeriod);
+          if (!a || !leaveCoversClass(l, date, p.startsAt)) continue;
           list.push({
             date,
-            startsAt: start.starts_at.slice(0, 5),
-            periods: p.startPeriod === p.endPeriod ? start.label : `${start.label}–${end?.label ?? p.endPeriod}`,
+            startsAt: p.startsAt,
+            endsAt: p.endsAt,
             className: a.class_name,
             subject: a.subject,
             component: p.component,

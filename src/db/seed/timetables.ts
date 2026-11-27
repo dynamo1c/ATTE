@@ -92,10 +92,23 @@ FRI 5-7 S1:T:ALL
 SAT 1-4 S1:T:ALL
 `;
 
+/** Demo bell: the seed's grids are written in periods; classes get these times (lunch 13:00–13:30). */
+const PERIOD_TIMES = [
+  ["09:00", "10:00"],
+  ["10:00", "11:00"],
+  ["11:00", "12:00"],
+  ["12:00", "13:00"],
+  ["13:30", "14:30"],
+  ["14:30", "15:30"],
+  ["15:30", "16:30"],
+];
+
 export interface GridSlot {
   weekday: number;
   startPeriod: number;
   endPeriod: number;
+  startsAt: string;
+  endsAt: string;
   kind: "CLASS" | "ACTIVITY";
   subjectKey: string | null;
   component: "THEORY" | "PRACTICAL" | null;
@@ -115,8 +128,11 @@ export function parseGrid(grid: string): GridSlot[] {
     if (!weekday || !m || items.length === 0) throw new Error(`Bad timetable line: "${line}"`);
     const startPeriod = Number(m[1]);
     const endPeriod = Number(m[2]);
+    const startsAt = PERIOD_TIMES[startPeriod - 1]?.[0];
+    const endsAt = PERIOD_TIMES[endPeriod - 1]?.[1];
+    if (!startsAt || !endsAt) throw new Error(`No such period in "${line}"`);
     if (items[0] === "ACT") {
-      out.push({ weekday, startPeriod, endPeriod, kind: "ACTIVITY", subjectKey: null, component: null, batchScope: "ALL" });
+      out.push({ weekday, startPeriod, endPeriod, startsAt, endsAt, kind: "ACTIVITY", subjectKey: null, component: null, batchScope: "ALL" });
       continue;
     }
     for (const item of items) {
@@ -128,6 +144,8 @@ export function parseGrid(grid: string): GridSlot[] {
         weekday,
         startPeriod,
         endPeriod,
+        startsAt,
+        endsAt,
         kind: "CLASS",
         subjectKey,
         component: comp === "T" ? "THEORY" : "PRACTICAL",

@@ -160,13 +160,14 @@ export async function applyTimetable(tx: DbTx, ops: readonly TimetableOp[], appr
       op.slots.map((s) => ({
         versionId,
         weekday: s.weekday,
-        startPeriod: s.startPeriod,
-        endPeriod: s.endPeriod,
+        startsAt: s.startsAt,
+        endsAt: s.endsAt,
         kind: s.kind,
         offeringId: s.courseId === null ? null : offeringOf.get(s.courseId)!,
         component: s.component,
         batchScope: s.batchScope,
         room: s.room,
+        activity: s.activity,
       })),
     );
     for (const a of op.assign) {

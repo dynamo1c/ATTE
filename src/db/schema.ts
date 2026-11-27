@@ -126,21 +126,6 @@ export const collegeSettings = pgTable(
   ],
 );
 
-/** The daily period grid (9:00–10:00 = period 1, ...). Lunch is simply not a period. */
-export const period = pgTable(
-  "period",
-  {
-    ordinal: smallint("ordinal").primaryKey(),
-    label: text("label").notNull(),
-    startsAt: time("starts_at").notNull(),
-    endsAt: time("ends_at").notNull(),
-  },
-  (t) => [
-    check("period_ordinal_positive", sql`${t.ordinal} > 0`),
-    check("period_time_order", sql`${t.endsAt} > ${t.startsAt}`),
-  ],
-);
-
 /** How each leave type affects attendance %. Editable by admin. */
 export const leavePolicy = pgTable("leave_policy", {
   type: leaveType("type").primaryKey(),
@@ -446,17 +431,20 @@ export const timetableSlot = pgTable(
     versionId: integer("version_id").notNull().references(() => timetableVersion.id, { onDelete: "cascade" }),
     /** ISO weekday: 1 = Monday ... 7 = Sunday. */
     weekday: smallint("weekday").notNull(),
-    startPeriod: smallint("start_period").notNull().references(() => period.ordinal),
-    endPeriod: smallint("end_period").notNull().references(() => period.ordinal),
+    /** Class times as the teacher typed them ("HH:MM", college time). P1, P2 … are just their order in the day. */
+    startsAt: time("starts_at").notNull(),
+    endsAt: time("ends_at").notNull(),
     kind: slotKind("kind").notNull().default("CLASS"),
     offeringId: integer("offering_id").references(() => courseOffering.id),
     component: component("component"),
     batchScope: batchScope("batch_scope").notNull().default("ALL"),
     room: text("room"),
+    /** Activity periods: what it is (Sports, Seminar …). */
+    activity: text("activity"),
   },
   (t) => [
     check("timetable_slot_weekday", sql`${t.weekday} BETWEEN 1 AND 7`),
-    check("timetable_slot_period_order", sql`${t.endPeriod} >= ${t.startPeriod}`),
+    check("timetable_slot_time_order", sql`${t.endsAt} > ${t.startsAt}`),
     check(
       "timetable_slot_kind_fields",
       sql`(${t.kind} = 'CLASS' AND ${t.offeringId} IS NOT NULL AND ${t.component} IS NOT NULL)
@@ -493,7 +481,7 @@ export const calendarDay = pgTable(
 );
 
 /**
- * "End the day early" (src/lib/domain/day-end.ts): no more classes today for this class from `from_period`.
+ * "End the day early" (src/lib/domain/day-end.ts): no more classes today for this class from `from_time`.
  * One row per class and day; the cancelled sessions carry "Day ended early #id:" so undo restores exactly them.
  */
 export const dayEnd = pgTable(
@@ -502,7 +490,8 @@ export const dayEnd = pgTable(
     id: id(),
     classGroupId: integer("class_group_id").notNull().references(() => classGroup.id),
     date: date("date").notNull(),
-    fromPeriod: smallint("from_period").notNull().references(() => period.ordinal),
+    /** Classes starting at or after this time are stopped. */
+    fromTime: time("from_time").notNull(),
     note: text("note"),
     declaredBy: integer("declared_by").notNull().references(() => staff.id),
     createdAt: createdAt(),
@@ -522,8 +511,8 @@ export const classSession = pgTable(
     component: component("component").notNull(),
     batchScope: batchScope("batch_scope").notNull(),
     date: date("date").notNull(),
-    startPeriod: smallint("start_period").notNull().references(() => period.ordinal),
-    endPeriod: smallint("end_period").notNull().references(() => period.ordinal),
+    startsAt: time("starts_at").notNull(),
+    endsAt: time("ends_at").notNull(),
     source: sessionSource("source").notNull(),
     /** Set for timetable sessions; makes generation idempotent. */
     slotId: integer("slot_id").references(() => timetableSlot.id),
@@ -537,7 +526,7 @@ export const classSession = pgTable(
   },
   (t) => [
     unique("class_session_slot_date").on(t.slotId, t.date),
-    check("class_session_period_order", sql`${t.endPeriod} >= ${t.startPeriod}`),
+    check("class_session_time_order", sql`${t.endsAt} > ${t.startsAt}`),
     check("class_session_source_slot", sql`(${t.source} = 'TIMETABLE') = (${t.slotId} IS NOT NULL)`),
     check("class_session_marked", sql`${t.status} <> 'HELD' OR (${t.markedBy} IS NOT NULL AND ${t.markedAt} IS NOT NULL)`),
     index("class_session_offering_date_idx").on(t.offeringId, t.date),

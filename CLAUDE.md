@@ -70,7 +70,8 @@ formula, `src/db/schemes.ts`), students importable without parents, end the day 
 (`canEditTimetable`), student portal sign-in at /parent/login (register no + college first password, forced change;
 migration 0012; `src/server/student-actions.ts`), portal Timetable tab (`src/server/portal-timetable.ts`), local
 quick-login lists (dev server + `LOCAL_LOGIN_PASSWORD` only).
-Next: visual grid timetable editor (tap a cell); Sem 1 subjects + their (other-department) teachers; parent numbers
+Timetable editor (2026-11-27, PLAN.md progress note): no period grid; each class stores the start/end times the teacher typed (migrations 0014–0015), P1, P2 … is only the order; split B1/B2 labs added together; named activities; in-page confirm prompts.
+Next: Sem 1 subjects + their (other-department) teachers; parent numbers
 + consent; WhatsApp through a provider with approved templates (Bhash SMS demo API tested; waiting for its API docs
 and the college PAN/GSTIN); Oracle free-tier server setup (Postgres bound to localhost, Caddy + DuckDNS HTTPS,
 backups); per-department term dates.

@@ -25,12 +25,12 @@ export default async function PortalTimetablePage(props: PageProps<"/parent/time
     );
   }
   const tt = await portalTimetable({ id: child.id, classId: child.classId!, departmentId: child.departmentId! }, today);
-  const time = (s: SlotRow) => `${tt.periods.find((p) => p.ordinal === s.startPeriod)?.startsAt ?? ""}–${tt.periods.find((p) => p.ordinal === s.endPeriod)?.endsAt ?? ""}`;
+  const time = (s: SlotRow) => `${s.startsAt}–${s.endsAt}`;
   const todays = tt.today.weekday ? tt.week[tt.today.weekday] : [];
 
   /** What happens to one of today's classes, if it isn't simply on. */
   const todayState = (s: SlotRow): string | null => {
-    if (stopsSession(tt.today.endedEarly?.fromPeriod, s.startPeriod)) return "Cancelled · day ended early";
+    if (stopsSession(tt.today.endedEarly?.fromTime, s.startsAt)) return "Cancelled · day ended early";
     const st = tt.today.status[s.id];
     return st ? (st.status === "NOT_HELD" ? "Not held" : "Cancelled") : null;
   };
@@ -67,7 +67,7 @@ export default async function PortalTimetablePage(props: PageProps<"/parent/time
               <>
                 {tt.today.endedEarly && (
                   <p role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
-                    Classes end early today: no classes from {tt.periods.find((p) => p.ordinal === tt.today.endedEarly!.fromPeriod)?.startsAt}
+                    Classes end early today: no classes from {tt.today.endedEarly.fromTime}
                     {tt.today.endedEarly.note ? ` (${tt.today.endedEarly.note})` : ""}.
                   </p>
                 )}
@@ -104,7 +104,7 @@ function Periods({ slots, time, state }: { slots: SlotRow[]; time: (s: SlotRow) 
             <span className="min-w-0 flex-1">
               <span className={off ? "text-slate-400 line-through" : ""}>
                 {s.kind === "ACTIVITY" ? (
-                  <span className="font-medium text-slate-900">Activity period</span>
+                  <span className="font-medium text-slate-900">{s.activity || "Activity period"}</span>
                 ) : (
                   <>
                     <span className={`font-medium ${off ? "text-slate-500" : "text-slate-900"}`}>{s.subjectName ?? s.subject}</span>

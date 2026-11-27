@@ -23,7 +23,7 @@ export async function StudentAttendanceCard({ studentId, classId, forParent = fa
       JOIN course_offering o ON o.id = cs.offering_id
       JOIN course c ON c.id = o.course_id
       WHERE ar.student_id = ${studentId} AND o.class_group_id = ${classId} AND cs.status = 'HELD' AND ar.status <> 'PRESENT'
-      ORDER BY cs.date DESC, cs.start_period DESC
+      ORDER BY cs.date DESC, cs.starts_at DESC
       LIMIT 15`),
   ]);
   const me = data.students[0];

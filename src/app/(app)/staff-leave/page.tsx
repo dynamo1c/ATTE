@@ -335,7 +335,7 @@ function ClassesList({ classes, open = false }: { classes: MissedClass[]; open?:
       <ul className="mt-1 space-y-0.5 text-slate-700">
         {classes.map((c, i) => (
           <li key={i} className="tabular-nums">
-            {formatDateShort(c.date)} · {c.startsAt} ({c.periods}) · {c.className} · {c.subject} {c.component === "PRACTICAL" ? "lab" : "theory"}
+            {formatDateShort(c.date)} · {c.startsAt}–{c.endsAt} · {c.className} · {c.subject} {c.component === "PRACTICAL" ? "lab" : "theory"}
             {c.batch !== "ALL" ? ` (${c.batch})` : ""}
           </li>
         ))}

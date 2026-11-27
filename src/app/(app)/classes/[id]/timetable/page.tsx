@@ -5,10 +5,11 @@ import { Badge, Card, Input, NoAccess, PageHeader, Select } from "@/components/u
 import { canEditTimetable, canViewClass } from "@/lib/auth/permissions";
 import { addDays, formatDateShort, todayIn } from "@/lib/domain/dates";
 import { activeVersion, isVersionEditable } from "@/lib/domain/timetable";
-import { WEEKDAYS, listOfferings, listPeriods, listSlots, listVersions, type SlotRow } from "@/server/class-data";
+import { listOfferings, listSlots, listVersions } from "@/server/class-data";
 import { requireStaff } from "@/server/current";
 import { getClass, parseId } from "@/server/queries";
-import { addSlot, createVersion, deleteSlot, deleteVersion } from "../../actions";
+import { createVersion, deleteVersion } from "../../actions";
+import { TimetableEditor } from "./timetable-editor";
 
 export default async function TimetablePage(props: PageProps<"/classes/[id]/timetable">) {
   const me = await requireStaff();
@@ -19,13 +20,12 @@ export default async function TimetablePage(props: PageProps<"/classes/[id]/time
   const canManage = canEditTimetable(me.actor, cls);
   const today = todayIn();
 
-  const [versions, periods, offerings] = await Promise.all([listVersions(cls.id), listPeriods(), listOfferings(cls.id)]);
+  const [versions, offerings] = await Promise.all([listVersions(cls.id), listOfferings(cls.id)]);
   const vParam = parseId(String((await props.searchParams).v ?? ""));
   const current = activeVersion(versions, today);
   const selected = versions.find((v) => v.id === vParam) ?? current ?? versions[0] ?? null;
   const slots = selected ? await listSlots(selected.id) : [];
   const editable = Boolean(selected && canManage && isVersionEditable(selected, today, selected.sessions));
-  const maxPeriod = periods.length;
 
   return (
     <>
@@ -65,98 +65,20 @@ export default async function TimetablePage(props: PageProps<"/classes/[id]/time
           }
         >
           {selected.note && <p className="mb-3 text-sm text-slate-500">{selected.note}</p>}
-          <div className="-mx-4 overflow-x-auto px-4">
-            <div className="min-w-[760px]">
-              <div className="grid gap-1" style={{ gridTemplateColumns: `56px repeat(${maxPeriod}, minmax(0, 1fr))` }}>
-                <div />
-                {periods.map((p) => (
-                  <div key={p.ordinal} className="pb-1 text-center text-xs text-slate-500">
-                    <div className="font-medium text-slate-700">P{p.ordinal}</div>
-                    {p.startsAt.slice(0, 5)}–{p.endsAt.slice(0, 5)}
-                  </div>
-                ))}
-              </div>
-              {[1, 2, 3, 4, 5, 6].map((day) => (
-                <DayRow key={day} day={day} slots={slots.filter((s) => s.weekday === day)} maxPeriod={maxPeriod} editable={editable} />
-              ))}
-            </div>
-          </div>
+          <TimetableEditor
+            versionId={selected.id}
+            editable={editable}
+            slots={slots}
+            offerings={offerings.map((o) => ({ id: o.id, shortName: o.shortName, name: o.name, kind: o.kind }))}
+          />
           <p className="mt-3 text-xs text-slate-500">
-            Each block is one attendance session, however many periods it spans. <span className="rounded bg-violet-100 px-1">Lab</span>{" "}
-            <span className="rounded bg-slate-200 px-1">Activity</span>
+            {editable ? "“+ Add” puts a class at the times you type; tap a class to see or remove it. P1, P2 … is the order of the day's classes. " : ""}Each block is one attendance session.{" "}
+            <span className="rounded bg-violet-100 px-1">Lab</span> <span className="rounded bg-slate-200 px-1">Activity</span>
           </p>
         </Card>
       ) : (
         <Card>
           <p className="text-sm text-slate-600">No timetable yet.</p>
-        </Card>
-      )}
-
-      {editable && selected && (
-        <Card title="Add to timetable" className="mt-6">
-          <ActionForm action={addSlot} className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5 lg:items-end">
-            <input type="hidden" name="versionId" value={selected.id} />
-            <Field label="Day" name="weekday">
-              <Select id="weekday" name="weekday">
-                {[1, 2, 3, 4, 5, 6].map((d) => (
-                  <option key={d} value={d}>
-                    {WEEKDAYS[d]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="From period" name="startPeriod">
-              <Select id="startPeriod" name="startPeriod">
-                {periods.map((p) => (
-                  <option key={p.ordinal} value={p.ordinal}>
-                    P{p.ordinal} ({p.startsAt.slice(0, 5)})
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="To period" name="endPeriod">
-              <Select id="endPeriod" name="endPeriod">
-                {periods.map((p) => (
-                  <option key={p.ordinal} value={p.ordinal}>
-                    P{p.ordinal} (till {p.endsAt.slice(0, 5)})
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Type" name="kind">
-              <Select id="kind" name="kind">
-                <option value="CLASS">Class</option>
-                <option value="ACTIVITY">Activity period</option>
-              </Select>
-            </Field>
-            <Field label="Subject" name="offeringId">
-              <Select id="offeringId" name="offeringId">
-                {offerings.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.shortName}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Part" name="component">
-              <Select id="component" name="component">
-                <option value="THEORY">Theory</option>
-                <option value="PRACTICAL">Lab</option>
-              </Select>
-            </Field>
-            <Field label="Batch" name="batchScope">
-              <Select id="batchScope" name="batchScope">
-                <option value="ALL">Whole class</option>
-                <option value="B1">B1</option>
-                <option value="B2">B2</option>
-              </Select>
-            </Field>
-            <Field label="Room (optional)" name="room">
-              <Input id="room" name="room" placeholder="Lab 2" />
-            </Field>
-            <SubmitButton>Add</SubmitButton>
-          </ActionForm>
-          <p className="mt-2 text-xs text-slate-500">Clashes are blocked: same batch twice in a period, or a teacher in two classes at once.</p>
         </Card>
       )}
 
@@ -191,49 +113,3 @@ export default async function TimetablePage(props: PageProps<"/classes/[id]/time
   );
 }
 
-function DayRow({ day, slots, maxPeriod, editable }: { day: number; slots: SlotRow[]; maxPeriod: number; editable: boolean }) {
-  // Group parallel B1/B2 slots that share the same periods into one block.
-  const groups = new Map<string, SlotRow[]>();
-  for (const s of slots) {
-    const key = `${s.startPeriod}-${s.endPeriod}`;
-    groups.set(key, [...(groups.get(key) ?? []), s]);
-  }
-  return (
-    <div className="mt-1 grid gap-1 border-t border-slate-100 pt-1" style={{ gridTemplateColumns: `56px repeat(${maxPeriod}, minmax(0, 1fr))` }}>
-      <div className="flex items-center text-sm font-medium text-slate-700" style={{ gridColumn: 1, gridRow: "1 / span 3" }}>
-        {WEEKDAYS[day]}
-      </div>
-      {[...groups.values()].map((group) => {
-        const { startPeriod, endPeriod } = group[0];
-        return (
-          <div key={`${startPeriod}-${endPeriod}`} className="flex min-h-14 flex-col gap-1" style={{ gridColumn: `${startPeriod + 1} / ${endPeriod + 2}` }}>
-            {group.map((s) => (
-              <div
-                key={s.id}
-                className={`relative rounded border px-2 py-1 text-xs ${
-                  s.kind === "ACTIVITY" ? "border-slate-200 bg-slate-100 text-slate-600" : s.component === "PRACTICAL" ? "border-violet-200 bg-violet-50" : "border-blue-200 bg-blue-50"
-                }`}
-              >
-                <div className="font-medium text-slate-900">
-                  {s.kind === "ACTIVITY" ? "Activity" : s.subject}
-                  {s.component === "PRACTICAL" && " Lab"}
-                  {s.batchScope !== "ALL" && <span className="ml-1 rounded bg-white px-1 text-[0.6875rem] text-slate-700">{s.batchScope}</span>}
-                </div>
-                {s.teachers && <div className="truncate text-slate-500">{s.teachers}</div>}
-                {s.room && <div className="text-slate-500">{s.room}</div>}
-                {editable && (
-                  <ActionForm action={deleteSlot} confirm="Remove this from the timetable?" className="absolute right-0.5 top-0.5">
-                    <input type="hidden" name="slotId" value={s.id} />
-                    <button type="submit" aria-label="Remove" className="rounded px-1 text-slate-400 hover:bg-red-100 hover:text-red-700">
-                      ×
-                    </button>
-                  </ActionForm>
-                )}
-              </div>
-            ))}
-          </div>
-        );
-      })}
-    </div>
-  );
-}

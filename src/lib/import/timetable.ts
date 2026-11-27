@@ -1,23 +1,24 @@
 /**
- * Timetable import: one row per period block (day, periods, subject, part, batch, teachers), for any
+ * Timetable import: one row per class (day, start and end time, subject, part, batch, teachers), for any
  * number of classes. Each class in the file gets a complete new timetable from the chosen start date;
  * classes not in the file are not touched. The same rules as the timetable screen apply: no clashes for
  * the same students, no teacher in two classes at once, and recorded classes keep their timetable.
  */
 import type { ReadRow } from "@/lib/sheet-read";
 import { addDays, type IsoDate } from "@/lib/domain/dates";
-import { allowedComponents, findSlotConflicts, type BatchScope, type Component, type CourseKind, type SlotDef } from "@/lib/domain/timetable";
-import { choice, emptyPlan, mobile, readColumns, RowReader, textCell, wholeNumber, type Column, type Plan } from "./columns";
+import { allowedComponents, findSlotConflicts, timesOverlap, type BatchScope, type Component, type CourseKind, type SlotDef } from "@/lib/domain/timetable";
+import { choice, clockTime, emptyPlan, mobile, readColumns, RowReader, textCell, wholeNumber, type Column, type Plan } from "./columns";
 
 export const TIMETABLE_COLUMNS = [
   { key: "department", label: "Department", aliases: ["Dept"], required: true, help: "Department code: CE, CS, EE, EC, EI, ME, CG.", example: "CS" },
   { key: "semester", label: "Semester", aliases: ["Sem"], required: true, help: "1 to 6.", example: "3" },
   { key: "day", label: "Day", aliases: ["Weekday"], required: true, help: "Mon, Tue, Wed, Thu, Fri, Sat.", example: "Mon" },
-  { key: "from", label: "From period", aliases: ["Period", "Start period", "From"], required: true, help: "Period number the block starts in (1 = first period).", example: "1" },
-  { key: "to", label: "To period", aliases: ["End period", "To"], help: "Last period of the block. Blank = same as From (one period).", example: "2" },
+  { key: "from", label: "Starts", aliases: ["From", "Start", "Start time", "From time"], required: true, help: "Start time, like 9:00 or 13:30.", example: "9:00" },
+  { key: "to", label: "Ends", aliases: ["To", "End", "End time", "To time"], required: true, help: "End time, like 10:50.", example: "10:50" },
   { key: "subject", label: "Subject", aliases: ["Subject short name", "Short name", "Subject code"], required: true, help: "Short name or code as on the Subjects screen, or Activity for a non-class period.", example: "DSP" },
   { key: "part", label: "Part", aliases: ["Theory/Lab", "Component", "Type"], help: "Theory or Lab. Blank is fine for theory-only or lab-only subjects.", example: "Lab" },
   { key: "batch", label: "Batch", help: "All, B1 or B2. Blank = All (whole class).", example: "B1" },
+  { key: "activity", label: "Activity name", aliases: ["Activity"], help: "For Activity rows: what it is (Sports, Library, Seminar). Optional.", example: "Sports" },
   { key: "room", label: "Room", aliases: ["Lab", "Room / lab"], help: "Optional.", example: "CS Lab 2" },
   { key: "teachers", label: "Teacher mobile", aliases: ["Teacher", "Teachers", "Teacher mobiles", "Faculty mobile"], help: "Mobile of the teacher (several separated by commas). Blank = keep the teachers already assigned.", example: "98450 12345" },
 ] as const satisfies readonly Column[];
@@ -34,7 +35,6 @@ export interface TimetableContext {
   effectiveFrom: IsoDate;
   today: IsoDate;
   term: { startsOn: IsoDate; endsOn: IsoDate };
-  periods: readonly number[];
   departments: readonly { id: number; code: string }[];
   classes: readonly {
     id: number;
@@ -51,20 +51,22 @@ export interface TimetableContext {
   courses: readonly { id: number; departmentId: number; semester: number; code: string; shortName: string; kind: CourseKind }[];
   staff: readonly { id: number; name: string; phone: string; active: boolean }[];
   assignments: readonly { offeringId: number; component: Component; batchScope: BatchScope; staffId: number }[];
-  /** Teachers' periods in other classes' timetables in force on effectiveFrom. */
-  busy: readonly { classId: number; label: string; weekday: number; startPeriod: number; endPeriod: number; staffId: number; subject: string }[];
+  /** Teachers' classes in other classes' timetables in force on effectiveFrom ("HH:MM" times). */
+  busy: readonly { classId: number; label: string; weekday: number; startsAt: string; endsAt: string; staffId: number; subject: string }[];
 }
 
 export interface SlotSpec {
   line: number;
   weekday: number;
-  startPeriod: number;
-  endPeriod: number;
+  startsAt: string;
+  endsAt: string;
   kind: "CLASS" | "ACTIVITY";
   courseId: number | null;
   component: Component | null;
   batchScope: BatchScope;
   room: string | null;
+  /** Activity rows: what it is. */
+  activity: string | null;
 }
 
 export interface TimetableOp {
@@ -93,8 +95,6 @@ export function planTimetable(file: readonly ReadRow[], ctx: TimetableContext): 
 
   const deptByCode = new Map(ctx.departments.map((d) => [d.code, d.id]));
   const staffByPhone = new Map(ctx.staff.map((s) => [s.phone, s]));
-  const periods = new Set(ctx.periods);
-  const maxPeriod = Math.max(...ctx.periods);
   const byClass = new Map<number, { cls: TimetableContext["classes"][number]; slots: SlotSpec[]; teachers: Map<number, number[]> }>();
 
   for (const row of rows) {
@@ -104,11 +104,11 @@ export function planTimetable(file: readonly ReadRow[], ctx: TimetableContext): 
     if (!deptId) r.errors.push(deptRaw ? `Department “${row.get("department")}” is not one of ${[...deptByCode.keys()].join(", ")}.` : "Department is empty.");
     const semester = r.take(wholeNumber(row.get("semester"), "Semester", 1, 6));
     const weekday = row.get("day") ? r.take(choice(row.get("day"), "Day", DAYS)) : (r.errors.push("Day is empty."), undefined);
-    const from = r.take(wholeNumber(row.get("from"), "From period", 1, maxPeriod));
-    const to = row.get("to") ? r.take(wholeNumber(row.get("to"), "To period", 1, maxPeriod)) : from;
-    if (from && to && (!periods.has(from) || !periods.has(to))) r.errors.push(`Period ${!periods.has(from) ? from : to} does not exist (periods: ${ctx.periods.join(", ")}).`);
-    if (from && to && to < from) r.errors.push(`To period ${to} is before From period ${from}.`);
+    const from = row.get("from") ? r.take(clockTime(row.get("from"), "Starts")) : (r.errors.push("Starts is empty."), undefined);
+    const to = row.get("to") ? r.take(clockTime(row.get("to"), "Ends")) : (r.errors.push("Ends is empty."), undefined);
+    if (from && to && to <= from) r.errors.push(`Ends (${to}) must be after Starts (${from}).`);
     const room = r.take(textCell(row.get("room"), "Room", 40, false));
+    const activity = r.take(textCell(row.get("activity"), "Activity name", 60, false));
     const batchScope = row.get("batch") ? r.take(choice(row.get("batch"), "Batch", BATCHES)) : "ALL";
     const cls = deptId && semester ? ctx.classes.find((c) => c.departmentId === deptId && c.semester === semester) : undefined;
     if (deptId && semester && !cls) r.errors.push(`There is no ${deptRaw} Sem ${semester} class this term.`);
@@ -148,7 +148,7 @@ export function planTimetable(file: readonly ReadRow[], ctx: TimetableContext): 
       else if (!teacherIds.includes(s.id)) teacherIds.push(s.id);
     }
 
-    if (r.errors.length || !cls || !weekday || !from || !to || !batchScope || (!isActivity && !component) || room === undefined) {
+    if (r.errors.length || !cls || !weekday || !from || !to || !batchScope || (!isActivity && !component) || room === undefined || activity === undefined) {
       plan.errors.push(...r.errors.map((message) => ({ line: row.line, message })));
       continue;
     }
@@ -156,8 +156,8 @@ export function planTimetable(file: readonly ReadRow[], ctx: TimetableContext): 
     byClass.set(cls.id, entry);
     entry.slots.push(
       isActivity
-        ? { line: row.line, weekday, startPeriod: from, endPeriod: to, kind: "ACTIVITY", courseId: null, component: null, batchScope: "ALL", room }
-        : { line: row.line, weekday, startPeriod: from, endPeriod: to, kind: "CLASS", courseId: course!.id, component, batchScope, room },
+        ? { line: row.line, weekday, startsAt: from, endsAt: to, kind: "ACTIVITY", courseId: null, component: null, batchScope: "ALL", room, activity }
+        : { line: row.line, weekday, startsAt: from, endsAt: to, kind: "CLASS", courseId: course!.id, component, batchScope, room, activity: null },
     );
     if (teacherIds.length) entry.teachers.set(row.line, teacherIds);
   }
@@ -166,8 +166,8 @@ export function planTimetable(file: readonly ReadRow[], ctx: TimetableContext): 
   const courseById = new Map(ctx.courses.map((c) => [c.id, c]));
   const staffName = new Map(ctx.staff.map((s) => [s.id, s.name]));
   const offeringCourse = new Map(ctx.classes.flatMap((c) => c.offerings.map((o) => [o.offeringId, o.courseId] as const)));
-  /** Teacher periods from the file, checked against each other and against other classes. */
-  const occupied: { classId: number; label: string; line: number; weekday: number; startPeriod: number; endPeriod: number; staffId: number; subject: string }[] = [];
+  /** Teachers' classes from the file, checked against each other and against other classes. */
+  const occupied: { classId: number; label: string; line: number; weekday: number; startsAt: string; endsAt: string; staffId: number; subject: string }[] = [];
   const ops: TimetableOp[] = [];
 
   for (const { cls, slots, teachers } of byClass.values()) {
@@ -190,11 +190,11 @@ export function planTimetable(file: readonly ReadRow[], ctx: TimetableContext): 
       continue;
     }
 
-    const defs: SlotDef[] = slots.map((s) => ({ id: s.line, weekday: s.weekday, startPeriod: s.startPeriod, endPeriod: s.endPeriod, kind: s.kind, offeringId: s.courseId, component: s.component, batchScope: s.batchScope }));
+    const defs: SlotDef[] = slots.map((s) => ({ id: s.line, weekday: s.weekday, startsAt: s.startsAt, endsAt: s.endsAt, kind: s.kind, offeringId: s.courseId, component: s.component, batchScope: s.batchScope }));
     const clashes = findSlotConflicts(defs);
     for (const c of clashes) {
       const who = c.a.batchScope === "ALL" || c.b.batchScope === "ALL" ? "the whole class" : c.a.batchScope;
-      plan.errors.push({ line: Math.max(c.a.id, c.b.id), message: `${label}: clashes with row ${Math.min(c.a.id, c.b.id)} (${DAY_NAME[c.a.weekday]}, same period, ${who}).` });
+      plan.errors.push({ line: Math.max(c.a.id, c.b.id), message: `${label}: clashes with row ${Math.min(c.a.id, c.b.id)} (${DAY_NAME[c.a.weekday]}, same time, ${who}).` });
     }
     if (clashes.length) continue;
 
@@ -220,7 +220,7 @@ export function planTimetable(file: readonly ReadRow[], ctx: TimetableContext): 
       ];
       const subject = courseById.get(s.courseId!)!.shortName;
       if (!all.length) noTeacher.add(`${subject} ${s.component === "PRACTICAL" ? "lab" : "theory"}${s.batchScope === "ALL" ? "" : ` ${s.batchScope}`}`);
-      for (const staffId of new Set(all)) occupied.push({ classId: cls.id, label, line: s.line, weekday: s.weekday, startPeriod: s.startPeriod, endPeriod: s.endPeriod, staffId, subject });
+      for (const staffId of new Set(all)) occupied.push({ classId: cls.id, label, line: s.line, weekday: s.weekday, startsAt: s.startsAt, endsAt: s.endsAt, staffId, subject });
     }
     for (const n of noTeacher) plan.warnings.push({ line: firstLine, message: `${label}: no teacher for ${n}. Add one (Teacher mobile column or the class page) so it shows on their attendance list.` });
 
@@ -229,7 +229,7 @@ export function planTimetable(file: readonly ReadRow[], ctx: TimetableContext): 
 
     ops.push({ classId: cls.id, label, replaceVersionId, effectiveFrom: D, offerCourseIds, slots, assign });
     const changes = [
-      `${slots.length} period blocks from ${D}${replaceVersionId ? " (replaces the unused timetable from that date)" : cls.versions.length ? " (earlier timetable stays for earlier dates)" : ""}`,
+      `${slots.length} classes from ${D}${replaceVersionId ? " (replaces the unused timetable from that date)" : cls.versions.length ? " (earlier timetable stays for earlier dates)" : ""}`,
       ...offerCourseIds.map((id) => `+ subject ${courseById.get(id)!.shortName}`),
       ...assign.map((a) => `+ ${staffName.get(a.staffId)} for ${courseById.get(a.courseId)!.shortName} ${a.component === "PRACTICAL" ? "lab" : "theory"}${a.batchScope === "ALL" ? "" : ` ${a.batchScope}`}`),
     ];
@@ -244,7 +244,7 @@ export function planTimetable(file: readonly ReadRow[], ctx: TimetableContext): 
   for (const a of occupied) {
     for (const b of all) {
       if (b === a || b.classId === a.classId || b.staffId !== a.staffId || b.weekday !== a.weekday) continue;
-      if (!(a.startPeriod <= b.endPeriod && b.startPeriod <= a.endPeriod)) continue;
+      if (!timesOverlap(a, b)) continue;
       if (b.line > a.line) continue; // report each pair once, on the later row
       const key = `${a.line}|${a.staffId}`;
       if (reported.has(key)) continue;

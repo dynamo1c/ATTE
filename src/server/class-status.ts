@@ -31,7 +31,6 @@ export async function attendanceEntry(classId: number, from: IsoDate, to: IsoDat
     FROM class_session cs
     JOIN course_offering o ON o.id = cs.offering_id
     JOIN course c ON c.id = o.course_id
-    JOIN period p ON p.ordinal = cs.start_period
     WHERE o.class_group_id = ${classId} AND cs.date BETWEEN ${from}::date AND ${to}::date AND cs.status <> 'CANCELLED'
     GROUP BY o.id, c.short_name, cs.component
     ORDER BY pending DESC, c.short_name, cs.component`);

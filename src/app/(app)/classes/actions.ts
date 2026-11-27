@@ -162,45 +162,75 @@ export const deleteVersion = formAction(z.object({ versionId: int("Version") }),
   return { ok: true, message: "Timetable version deleted." };
 });
 
+const hhmm = (label: string) => z.string().regex(/^\d{2}:\d{2}$/, `Enter the ${label} time`);
+
+/**
+ * Add to a timetable at the times the teacher typed. "LABS" adds B1's and B2's labs together (either may be
+ * left out), e.g. B1 DBMS lab and B2 System Administration lab at the same time.
+ */
 export const addSlot = formAction(
   z.object({
     versionId: int("Version"),
     weekday: int("Day").refine((n) => n >= 1 && n <= 6, "Choose a day"),
-    startPeriod: int("From period"),
-    endPeriod: int("To period"),
-    kind: oneOf(["CLASS", "ACTIVITY"], "Type"),
+    startsAt: hhmm("start"),
+    endsAt: hhmm("end"),
+    kind: oneOf(["CLASS", "LABS", "ACTIVITY"], "Type"),
     offeringId: optionalInt(),
     component: oneOf(["THEORY", "PRACTICAL"], "Part"),
     batchScope: oneOf(["ALL", "B1", "B2"], "Batch"),
     room: optionalText(40),
+    b1OfferingId: optionalInt(),
+    b1Room: optionalText(40),
+    b2OfferingId: optionalInt(),
+    b2Room: optionalText(40),
+    activity: optionalText(60),
   }),
   async (input, { me }) => {
     const { version, cls } = await editableVersion(me, input.versionId);
-    if (input.endPeriod < input.startPeriod) throw new UserError("“To” period must be the same or after “From”.", { endPeriod: ["Must be ≥ From"] });
+    if (input.endsAt <= input.startsAt) throw new UserError("The class must end after it starts.", { endsAt: ["After the start"] });
+    const at = { weekday: input.weekday, startsAt: input.startsAt, endsAt: input.endsAt };
 
-    let slot: Omit<SlotDef, "id"> & { room: string | null };
+    /** A subject of this class with that part (theory / lab). */
+    const subject = async (offeringId: number, component: "THEORY" | "PRACTICAL", field: string) => {
+      const o = await getOffering(offeringId);
+      if (!o || o.classGroupId !== cls.id) throw new UserError("That subject is not offered to this class.", { [field]: ["Not this class"] });
+      if (!allowedComponents(o.kind).includes(component)) throw new UserError(`${o.shortName} has no ${component === "PRACTICAL" ? "lab" : "theory"} part.`, { [field]: ["Not allowed"] });
+      return o.id;
+    };
+    type NewSlot = Omit<SlotDef, "id"> & { room: string | null; activity: string | null };
+    const slots: NewSlot[] = [];
     if (input.kind === "ACTIVITY") {
-      slot = { weekday: input.weekday, startPeriod: input.startPeriod, endPeriod: input.endPeriod, kind: "ACTIVITY", offeringId: null, component: null, batchScope: "ALL", room: input.room };
+      slots.push({ ...at, kind: "ACTIVITY", offeringId: null, component: null, batchScope: "ALL", room: input.room, activity: input.activity });
+    } else if (input.kind === "LABS") {
+      for (const [batch, offeringId, room] of [["B1", input.b1OfferingId, input.b1Room], ["B2", input.b2OfferingId, input.b2Room]] as const) {
+        if (offeringId) slots.push({ ...at, kind: "CLASS", offeringId: await subject(offeringId, "PRACTICAL", `${batch.toLowerCase()}OfferingId`), component: "PRACTICAL", batchScope: batch, room, activity: null });
+      }
+      if (slots.length === 0) throw new UserError("Choose the lab for B1, B2 or both.", { b1OfferingId: ["Choose a lab"] });
     } else {
       if (!input.offeringId) throw new UserError("Choose the subject.", { offeringId: ["Required"] });
-      const o = await getOffering(input.offeringId);
-      if (!o || o.classGroupId !== cls.id) throw new UserError("That subject is not offered to this class.");
-      if (!allowedComponents(o.kind).includes(input.component)) throw new UserError(`${o.shortName} has no ${input.component === "PRACTICAL" ? "lab" : "theory"} part.`, { component: ["Not allowed"] });
-      slot = { ...input, kind: "CLASS", offeringId: o.id, component: input.component };
+      slots.push({ ...at, kind: "CLASS", offeringId: await subject(input.offeringId, input.component, "offeringId"), component: input.component, batchScope: input.batchScope, room: input.room, activity: null });
     }
 
     // Same students can't be in two places.
     const existing = await listSlots(version.id);
-    const candidate: SlotDef = { id: -1, ...slot };
-    const clash = findSlotConflicts([...existing, candidate]).find((c) => c.a.id === -1 || c.b.id === -1);
+    const candidates: SlotDef[] = slots.map((s, i) => ({ id: -1 - i, ...s }));
+    const clash = findSlotConflicts([...existing, ...candidates]).find((c) => c.a.id < 0 || c.b.id < 0);
     if (clash) {
-      const other = clash.a.id === -1 ? clash.b : clash.a;
-      const name = existing.find((e) => e.id === other.id)?.subject ?? "Activity period";
-      throw new UserError(`Clashes with ${name} (${other.batchScope === "ALL" ? "whole class" : other.batchScope}) in the same period.`);
+      const other = clash.a.id < 0 ? clash.b : clash.a;
+      const hit = existing.find((e) => e.id === other.id);
+      const name = hit?.subject ?? hit?.activity ?? "Activity period";
+      throw new UserError(`Clashes with ${name} ${other.startsAt}–${other.endsAt} (${other.batchScope === "ALL" ? "whole class" : other.batchScope}).`);
     }
 
     // Same teacher can't be in two classes at once (checked against every class's timetable in force on this version's start date).
-    if (slot.kind === "CLASS") {
+    const teachersOf = async (s: NewSlot) =>
+      (await getDb().select({ id: teachingAssignment.staffId }).from(teachingAssignment).where(and(eq(teachingAssignment.offeringId, s.offeringId!), eq(teachingAssignment.component, s.component!), inArray(teachingAssignment.batchScope, ["ALL", s.batchScope])))).map((t) => t.id);
+    const classes = slots.filter((s) => s.kind === "CLASS");
+    if (classes.length === 2) {
+      const [a, b] = await Promise.all(classes.map(teachersOf));
+      if (a.some((id) => b.includes(id))) throw new UserError("The same teacher is assigned to both labs. One teacher can't take B1 and B2 at the same time.");
+    }
+    for (const slot of classes) {
       const { rows } = await getDb().execute<{ teacher: string; dept: string; semester: number; subject: string }>(sql`
         WITH me_teachers AS (
           SELECT staff_id FROM teaching_assignment
@@ -218,21 +248,21 @@ export const addSlot = formAction(
         JOIN course_offering o ON o.id = ts.offering_id JOIN course c ON c.id = o.course_id
         JOIN class_group cg ON cg.id = o.class_group_id JOIN department d ON d.id = cg.department_id
         WHERE ts.version_id IN (SELECT id FROM active_versions)
-          AND ts.weekday = ${slot.weekday} AND ts.start_period <= ${slot.endPeriod} AND ${slot.startPeriod} <= ts.end_period
+          AND ts.weekday = ${slot.weekday} AND ts.starts_at < ${slot.endsAt}::time AND ${slot.startsAt}::time < ts.ends_at
           AND ta.staff_id IN (SELECT staff_id FROM me_teachers)
         LIMIT 1`);
       if (rows[0]) {
         const r = rows[0];
-        throw new UserError(`${r.teacher} already teaches ${r.subject} to ${r.dept} Sem ${r.semester} at that time. Change the period or the teacher.`);
+        throw new UserError(`${r.teacher} already teaches ${r.subject} to ${r.dept} Sem ${r.semester} at that time. Change the time or the teacher.`);
       }
     }
 
     await getDb().transaction(async (tx) => {
-      const [row] = await tx.insert(timetableSlot).values({ ...slot, versionId: version.id }).returning();
-      await audit(tx, { actorStaffId: me.id, action: "CREATE", entity: "timetable_slot", entityId: row.id, after: row });
+      const rows = await tx.insert(timetableSlot).values(slots.map((s) => ({ ...s, versionId: version.id }))).returning();
+      for (const row of rows) await audit(tx, { actorStaffId: me.id, action: "CREATE", entity: "timetable_slot", entityId: row.id, after: row });
     });
     refresh(cls.id);
-    return { ok: true, message: "Added to timetable." };
+    return { ok: true, message: slots.length === 2 ? "Both labs added." : "Added to timetable." };
   },
 );
 

@@ -3,7 +3,7 @@
  *
  *   npm run db:setup -- "THE information/setup.json"
  *
- * Creates college settings (demo_data = false), the period grid, leave policy, the academic year,
+ * Creates college settings (demo_data = false), leave policy, the academic year,
  * one term with its classes, departments, the marks schemes and the first admin, then prints the
  * admin's temporary password once. Staff, subjects and students come next with db:import.
  * Refuses to run on a database that already has a college. The config file holds real phone
@@ -19,7 +19,6 @@ import { generateTempPassword, hashPassword } from "@/lib/auth/password";
 import { normalizeIndianMobile } from "@/lib/domain/phone";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "use YYYY-MM-DD");
-const hhmm = z.string().regex(/^\d{2}:\d{2}$/, "use HH:MM");
 const deptCode = z.string().regex(/^[A-Z]{2}$/);
 
 const Config = z.object({
@@ -27,7 +26,6 @@ const Config = z.object({
   collegeName: z.string().min(3),
   attendanceMinPct: z.number().min(0).max(100),
   attendanceWarnPct: z.number().min(0).max(100),
-  periods: z.array(z.object({ label: z.string().min(1), startsAt: hhmm, endsAt: hhmm })).min(1),
   academicYear: z.object({ label: z.string().regex(/^\d{4}-\d{2}$/), startsOn: isoDate, endsOn: isoDate }),
   term: z.object({ kind: z.enum(["ODD", "EVEN"]), startsOn: isoDate, endsOn: isoDate }),
   departments: z.array(z.object({ code: deptCode, name: z.string().min(2) })).min(1),
@@ -61,7 +59,6 @@ async function main() {
         attendanceWarnPct: cfg.attendanceWarnPct,
         demoData: false,
       });
-      await tx.insert(t.period).values(cfg.periods.map((p, i) => ({ ordinal: i + 1, ...p })));
       await tx.insert(t.leavePolicy).values([
         { type: "MEDICAL", countsAs: "ABSENT" },
         { type: "ON_DUTY", countsAs: "PRESENT" },

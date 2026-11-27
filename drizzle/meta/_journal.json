@@ -92,6 +92,27 @@
       "when": 1795275357309,
       "tag": "0012_student_portal",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795776430448,
+      "tag": "0013_bell_schedules",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795779007101,
+      "tag": "0014_class_times",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795779014201,
+      "tag": "0015_drop_periods",
+      "breakpoints": true
     }
   ]
 }
