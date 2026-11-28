@@ -1,7 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
-import { parentContact } from "@/db/schema";
+import { admission, parentContact } from "@/db/schema";
 import { ActionForm, Field, SubmitButton } from "@/components/action-form";
 import { StudentAttendanceCard } from "@/components/student-attendance-card";
 import { StudentMarksCard } from "@/components/student-marks-card";
@@ -11,7 +11,9 @@ import { formatIndianMobile } from "@/lib/domain/phone";
 import { requireStaff } from "@/server/current";
 import { getCurrentTerm, parseId } from "@/server/queries";
 import { canManageStudent, canViewStudent, getStudent } from "@/server/student-data";
-import { canViewMarksAndLeave, canViewMessages } from "@/lib/auth/permissions";
+import { canManageOffice, canViewMarksAndLeave, canViewMessages, canViewOffice } from "@/lib/auth/permissions";
+import { CATEGORY_LABEL, DOC_LABEL, ENTRY_ROUTE_LABEL, pendingItems } from "@/lib/domain/admission";
+import { EditAdmissionForm, FillAdmissionForm } from "../../office/admissions/admission-form";
 import { StudentMessagesCard } from "./messages-card";
 import { addContact, changeBatch, resetStudentPassword, removeContact, updateContact, updateStudentProfile } from "../actions";
 
@@ -31,6 +33,8 @@ export default async function StudentPage(props: PageProps<"/students/[id]">) {
   const canEdit = canManageStudent(me.actor, s);
   const contacts = await getDb().select().from(parentContact).where(eq(parentContact.studentId, s.id)).orderBy(asc(parentContact.id));
   const m = s.membership;
+  const showAdmission = canViewOffice(me.actor, s.departmentId);
+  const [adm] = showAdmission ? await getDb().select().from(admission).where(eq(admission.studentId, s.id)) : [];
 
   return (
     <>
@@ -107,6 +111,24 @@ export default async function StudentPage(props: PageProps<"/students/[id]">) {
           </ActionForm>
         </Card>
 
+        {showAdmission && (
+          <Card title="Admission">
+            {adm ? (
+              <>
+                <AdmissionDetails adm={adm} />
+                {canManageOffice(me.actor) && <EditAdmissionForm studentId={s.id} lateral={s.lateralEntry} saved={adm} />}
+              </>
+            ) : canManageOffice(me.actor) && (s.status === "ACTIVE" || s.status === "DETAINED") ? (
+              <>
+                <p className="mb-3 text-sm text-slate-600">No admission details yet. Fill them in to track documents and fees.</p>
+                <FillAdmissionForm studentId={s.id} lateral={s.lateralEntry} />
+              </>
+            ) : (
+              <Empty>No admission details yet.</Empty>
+            )}
+          </Card>
+        )}
+
         {canEdit && m && !m.leftOn && (
           <Card title="Batch">
             <ActionForm action={changeBatch} className="grid gap-3 sm:grid-cols-3 sm:items-end">
@@ -139,6 +161,27 @@ export default async function StudentPage(props: PageProps<"/students/[id]">) {
         )}
       </div>
       {canViewMessages(me.actor) && <StudentMessagesCard studentId={s.id} regNo={s.regNo} />}
+    </>
+  );
+}
+
+function AdmissionDetails({ adm }: { adm: typeof admission.$inferSelect }) {
+  const pending = pendingItems({ ...adm, route: adm.entryRoute });
+  const docs = (Object.keys(DOC_LABEL) as (keyof typeof DOC_LABEL)[]).filter((k) => adm[k] !== null);
+  return (
+    <>
+      <p className="text-sm">
+        {ENTRY_ROUTE_LABEL[adm.entryRoute]} · {CATEGORY_LABEL[adm.category]}
+      </p>
+      <ul className="mt-2 space-y-1 text-sm">
+        {docs.map((k) => (
+          <li key={k}>
+            {DOC_LABEL[k]}: {adm[k] === "GIVEN" ? "Given" : "Pending"}
+          </li>
+        ))}
+        <li>College fee: {adm.feePaid ? "Paid" : "Pending"}</li>
+      </ul>
+      <p className="mt-3 text-sm font-medium">{pending.length === 0 ? "Admission complete." : `Pending: ${pending.join(", ")}`}</p>
     </>
   );
 }

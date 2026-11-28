@@ -73,6 +73,11 @@ export const notificationTrigger = pgEnum("notification_trigger", [
   "ELIGIBILITY_WARNING",
   "LOGIN_OTP",
 ]);
+// Office: same literal values as src/lib/domain/admission.ts.
+export const entryRoute = pgEnum("entry_route", ["SSLC", "CBSE", "ICSE", "PUC", "ITI"]);
+export const category = pgEnum("reservation_category", ["GM", "SC", "ST", "CAT1", "2A", "2B", "3A", "3B"]);
+export const docStatus = pgEnum("doc_status", ["GIVEN", "PENDING"]);
+
 export const notificationChannel = pgEnum("notification_channel", ["WHATSAPP", "SMS"]);
 export const notificationStatus = pgEnum("notification_status", [
   "QUEUED",
@@ -912,4 +917,73 @@ export const auditLog = pgTable(
     reason: text("reason"),
   },
   (t) => [index("audit_log_entity_idx").on(t.entity, t.entityId), index("audit_log_at_idx").on(t.at), index("audit_log_actor_idx").on(t.actorStaffId, t.id)],
+);
+
+// ---------------------------------------------------------------------------
+// Office: admissions and exam forms
+// ---------------------------------------------------------------------------
+
+/** One row per student: how they joined, reservation category and which documents the office holds. */
+export const admission = pgTable(
+  "admission",
+  {
+    studentId: integer("student_id").primaryKey().references(() => student.id),
+    entryRoute: entryRoute("entry_route").notNull(),
+    category: category("category").notNull(),
+    sslcCard: docStatus("sslc_card").notNull().default("PENDING"),
+    tc: docStatus("tc").notNull().default("PENDING"),
+    medical: docStatus("medical").notNull().default("PENDING"),
+    casteCert: docStatus("caste_cert"), // null for General
+    qualifyingCard: docStatus("qualifying_card"), // 12th / ITI marks card, lateral entry only
+    feePaid: boolean("fee_paid").notNull().default(false),
+    createdBy: integer("created_by").notNull().references(() => staff.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("admission_caste_cert", sql`(${t.category} = 'GM') = (${t.casteCert} IS NULL)`),
+    check("admission_qualifying_card", sql`(${t.entryRoute} IN ('PUC', 'ITI')) = (${t.qualifyingCard} IS NOT NULL)`),
+  ],
+);
+
+/** A student's exam form handed in for a term, with the CRN printed on it. */
+export const examForm = pgTable(
+  "exam_form",
+  {
+    id: id(),
+    termId: integer("term_id").notNull().references(() => term.id),
+    studentId: integer("student_id").notNull().references(() => student.id),
+    crn: text("crn").notNull(),
+    givenOn: date("given_on").notNull(),
+    recordedBy: integer("recorded_by").notNull().references(() => staff.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("exam_form_term_student").on(t.termId, t.studentId),
+    unique("exam_form_term_crn").on(t.termId, t.crn),
+    check("exam_form_crn_format", sql`${t.crn} ~ '^[A-Z0-9]{6,30}$'`),
+  ],
+);
+
+/** Back-paper subjects written on an exam form. */
+export const examFormBackPaper = pgTable(
+  "exam_form_back_paper",
+  {
+    examFormId: integer("exam_form_id").notNull().references(() => examForm.id, { onDelete: "cascade" }),
+    courseId: integer("course_id").notNull().references(() => course.id),
+  },
+  (t) => [primaryKey({ name: "exam_form_back_paper_pkey", columns: [t.examFormId, t.courseId] })],
+);
+
+/** Students the office lists as writing back papers this term, before their form is in. */
+export const examBackPaperStudent = pgTable(
+  "exam_back_paper_student",
+  {
+    termId: integer("term_id").notNull().references(() => term.id),
+    studentId: integer("student_id").notNull().references(() => student.id),
+    addedBy: integer("added_by").notNull().references(() => staff.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ name: "exam_back_paper_student_pkey", columns: [t.termId, t.studentId] })],
 );

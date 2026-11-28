@@ -46,7 +46,7 @@ Rule that follows: **nothing about "5 subjects", "4 internals" or "2 batches" is
 |---|---|---|
 | Admin | Whole college | Everything: setup, users, calendar, imports, message settings and outbox, audit log; decides anyone's leave (except their own) |
 | Principal | Whole college | **View only** (decided 2026-11-07): every dashboard, department overview with HOD contacts, report, staff list, parent messages, audit log. Approves nothing (no leave of anyone), publishes nothing, marks nothing. **[OPEN]** a principal ↔ HOD messaging space, once the principal says what is needed |
-| Office | Whole college | Keeps the college calendar (holidays, exams, events; the only role besides admin that edits it); publishes college updates (WhatsApp + parent portal); edits students and parent numbers college-wide; views and downloads every report, marks included, but never changes attendance or marks. Own leave is recorded without approval |
+| Office | Whole college | Keeps the college calendar (holidays, exams, events; the only role besides admin that edits it); publishes college updates (WhatsApp + parent portal); edits students and parent numbers college-wide; records admissions and the exam forms students hand in (see Office progress note); views and downloads every report, marks included, but never changes attendance or marks. Own leave is recorded without approval |
 | HOD | Own department | Manage department subjects, timetables, faculty assignment; **adds the department's staff** (as faculty; can make them class teacher of a department class; can edit / reset / deactivate them, never senior roles); approve late edits; approve student leave choosing **present / excused / absent** for each notice; decide **teachers' own leave**; can enter or correct any marks in the department (no approval step); publish updates for the department or its classes; see compliance. Teaches own subjects like any teacher. Own leave is recorded without approval |
 | Faculty | Department + assigned subjects | **Attendance** opens on the department's day timetable grid (classes × periods, B1/B2 together, labs spanning their periods; on phones periods × classes) with who saved each class; takes attendance for any class nobody has saved yet (substitute). A saved class stays with the person who saved it, the subject teacher and the HOD. Marks for their assessments; apply for own leave (HOD decides; common-pool teachers: admin). No parent messages |
 | Class teacher | One class (dept + semester) | Everything faculty can + **My class** page (today's periods and who took them, classes not entered this week per teacher, marks entry status per test, shortage list), leave/OD entry for the class (also after the day, up to 30 days back; HOD approves), student/parent contact edits. Teaches own subjects like any teacher |
@@ -87,6 +87,10 @@ AssessmentScheme (course kind → list of components with max marks + formula)
 Assessment       (offering, kind CIE_T1/CIE_T2/CIE_P1/CIE_P2/SEE_T/SEE_P, max, date, status)
 Mark             (assessment, student, value | AB | MP, entered_by)
 Notification     (outbox row: recipient, template, payload, channel, status, attempts, provider_id)
+Admission        (student, entry route, category, SSLC card / TC / medical / caste cert / 12th-ITI card GIVEN|PENDING, fee paid)  only for students the office admits
+ExamForm         (term, student, CRN, given on)             one per student per term; CRN unique per term
+ExamFormBackPaper (form, course)                            back papers on that form (same department)
+ExamBackPaperStudent (term, student)                        alumni listed to write back papers this term
 AuditLog         (who, when, entity, before, after, reason)
 ```
 
@@ -371,6 +375,12 @@ substitutes, class teacher's My class page, per-notice leave outcome (migration 
 - WhatsApp: clear messages for Meta's common errors (24-hour window, number not on the test list, expired token), admin "send a test WhatsApp", and real sending to every number is refused while the dummy data is loaded (`college_settings.demo_data`).
 - Subjects: one subject per (department, code), so shared courses like Maths 25SC11I exist once per department; import matches on department + code.
 - Dummy data: real C-25 subjects for CS, EC, ME, EE Sem 1/3 (docs/c25-subjects.md); CE, EI, Cloud Computing and non-CS Sem 5 stay placeholders. Office accounts, staff leave history, college updates with sent messages, demo login hints on both sign-in pages (dummy data only), `DEMO_PARENT_PHONE` to put your own number on the demo guardian.
+
+**Progress:** Office: admissions and exam forms (2026-11-28, migration 0016).
+
+- Office tab (office role and admin write; the principal reads every department, an HOD their own): Admissions (admit a student, track documents as Given / Pending, fee paid) and Exam forms (browse department then semester, record a form handed in, with its CRN and back papers, list alumni who write back papers).
+- Rules: CRN is unique per term and one form per student per term (both database constraints); a caste certificate is needed for every category except General (`admission_caste_cert`); a lateral (12th / ITI) student also needs the qualifying card (`admission_qualifying_card`); imported students have no admission row, so they are never shown as pending; undo an admission only while the student has no attendance, marks or other records; back papers must be subjects of the student's own department; alumni back-paper students are added per term by register number.
+- Code: `src/lib/domain/admission.ts` (rules), `src/server/office-admit.ts`, `office-exam.ts`, `office-data.ts`, screens in `src/app/(app)/office/`. Admission details are edited on the student page; undo removes the whole student only if the office admitted them, else just the admission details. Demo data: 6 admissions in CS, 10 CS Sem 3 exam forms (two with back papers) and one alumni back-paper student.
 
 **Progress:** Timetable grid editor and bell timings (2026-11-27).
 

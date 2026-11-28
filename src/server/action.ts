@@ -18,6 +18,13 @@ export class UserError extends Error {
 
 /** Friendly messages for database constraint names (see src/db/schema.ts). */
 const CONSTRAINT_MESSAGES: Record<string, string> = {
+  exam_form_term_crn: "This CRN is already used by another student this term.",
+  exam_form_term_student: "This student's exam form is already ticked. Refresh to see it.",
+  exam_form_crn_format: "CRN must be 6–30 letters or digits.",
+  admission_caste_cert: "Caste certificate applies to every category except General.",
+  admission_qualifying_card: "The 12th / ITI marks card applies only to lateral entry.",
+  admission_pkey: "This student's admission details are already saved.",
+  exam_back_paper_student_pkey: "This student is already on the back-paper list for this term.",
   staff_phone_unique: "Another staff member already uses this phone number.",
   day_end_class_date: "The day was already ended early for one of these classes. Refresh to see it.",
   department_code_unique: "A department with this code already exists.",

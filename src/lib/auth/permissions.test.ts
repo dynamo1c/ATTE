@@ -19,6 +19,9 @@ import {
   canManageClassStudents,
   canManageDepartment,
   canManageOutbox,
+  canManageOffice,
+  canViewOffice,
+  officeDepartmentScope,
   canManageSettings,
   canViewClass,
   canViewCompliance,
@@ -307,6 +310,30 @@ describe("end the day early and timetables (department teachers)", () => {
   });
 });
 
+describe("office: admissions and exam forms", () => {
+  it("only office and admin change them", () => {
+    expect(canManageOffice(office)).toBe(true);
+    expect(canManageOffice(admin)).toBe(true);
+    for (const a of [principal, hodCs, faculty, classTeacher]) expect(canManageOffice(a)).toBe(false);
+  });
+  it("whole-college roles view any department, an HOD only their own", () => {
+    for (const a of [principal, office, admin]) expect(canViewOffice(a, 6)).toBe(true);
+    expect(canViewOffice(hodCs, 2)).toBe(true);
+    expect(canViewOffice(hodCs, 6)).toBe(false);
+    expect(canViewOffice(faculty, 2)).toBe(false);
+  });
+  it("scope is ALL, the HOD's departments, or none", () => {
+    expect(officeDepartmentScope(principal)).toBe("ALL");
+    expect(officeDepartmentScope(office)).toBe("ALL");
+    expect(officeDepartmentScope(hodCs)).toEqual([2]);
+    expect(officeDepartmentScope(faculty)).toEqual([]);
+  });
+  it("the Office menu item shows for whole-college roles and HODs only", () => {
+    for (const a of [admin, principal, office, hodCs]) expect(navFor(a).map((n) => n.href)).toContain("/office");
+    for (const a of [faculty, classTeacher]) expect(navFor(a).map((n) => n.href)).not.toContain("/office");
+  });
+});
+
 describe("phone bottom bar", () => {
   const bottom = (a: Actor) => bottomNavFor(a, navFor(a)).map((n) => n.label);
   it("shows Dashboard plus each role's three main tasks, only ones in the menu", () => {
@@ -314,7 +341,7 @@ describe("phone bottom bar", () => {
     expect(bottom(classTeacher)).toEqual(["Dashboard", "Attendance", "My class", "Marks"]);
     expect(bottom(hodCs)).toEqual(["Dashboard", "Attendance", "Leave & OD", "Marks"]);
     expect(bottom(principal)).toEqual(["Dashboard", "Reports", "Who is away", "Students"]);
-    expect(bottom(office)).toEqual(["Dashboard", "Leave & OD", "Students", "Updates"]);
+    expect(bottom(office)).toEqual(["Dashboard", "Office", "Students", "Updates"]);
     for (const a of [admin, principal, hodCs, classTeacher, faculty, office]) {
       const menu = navFor(a).map((n) => n.href);
       expect(bottomNavFor(a, navFor(a)).every((n) => menu.includes(n.href))).toBe(true);

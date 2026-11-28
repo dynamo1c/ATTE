@@ -189,4 +189,42 @@ describe.skipIf(!url)("database constraints", () => {
     expect(await errorCode("UPDATE audit_log SET action = 'X'")).toBe("42501");
     expect(await errorCode("DELETE FROM audit_log")).toBe("42501");
   });
+
+  describe("office tables", () => {
+    async function ids() {
+      const st = await one<{ id: number }>("SELECT id FROM student ORDER BY id LIMIT 1");
+      const st2 = await one<{ id: number }>("SELECT id FROM student ORDER BY id OFFSET 1 LIMIT 1");
+      const te = await one<{ id: number }>("SELECT id FROM term LIMIT 1");
+      const sf = await one<{ id: number }>("SELECT id FROM staff LIMIT 1");
+      return { st: st.id, st2: st2.id, te: te.id, sf: sf.id };
+    }
+    async function admission(route: string, category: string, caste: string | null, qualifying: string | null, second = false) {
+      const x = await ids(); // second = use another student, since a valid insert stays until the test ends
+      return errorCode(
+        "INSERT INTO admission (student_id, entry_route, category, caste_cert, qualifying_card, created_by) VALUES ($1, $2, $3, $4, $5, $6)",
+        [second ? x.st2 : x.st, route, category, caste, qualifying, x.sf],
+      );
+    }
+
+    it("ties the caste certificate to the category", async () => {
+      expect(await admission("SSLC", "GM", "GIVEN", null)).toBe(CHECK);
+      expect(await admission("SSLC", "SC", null, null)).toBe(CHECK);
+      expect(await admission("SSLC", "GM", null, null)).toBeNull();
+    });
+
+    it("allows the qualifying card only for lateral entry", async () => {
+      expect(await admission("SSLC", "GM", null, "GIVEN")).toBe(CHECK);
+      expect(await admission("PUC", "GM", null, null)).toBe(CHECK);
+      expect(await admission("ITI", "GM", null, "PENDING", true)).toBeNull();
+    });
+
+    it("keeps one CRN per term and one form per student per term", async () => {
+      const x = await ids();
+      const ins = "INSERT INTO exam_form (term_id, student_id, crn, given_on, recorded_by) VALUES ($1, $2, $3, '2026-11-01', $4)";
+      expect(await errorCode(ins, [x.te, x.st, "CRN123", x.sf])).toBeNull();
+      expect(await errorCode(ins, [x.te, x.st2, "CRN123", x.sf])).toBe(UNIQUE);
+      expect(await errorCode(ins, [x.te, x.st, "CRN456", x.sf])).toBe(UNIQUE);
+      expect(await errorCode(ins, [x.te, x.st2, "cr 11", x.sf])).toBe(CHECK);
+    });
+  });
 });

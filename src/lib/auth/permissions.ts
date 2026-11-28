@@ -6,7 +6,8 @@
  * PRINCIPAL      views classes, students, staff, reports and the overview, and who is on leave each day;
  *                changes and approves nothing; no marks (screens, class and student pages, Low marks report), student leave / OD, parent messages or audit log
  * OFFICE         college calendar, college updates, students and parent numbers college-wide; views every
- *                report (attendance and marks too) but never changes attendance or marks
+ *                report (attendance and marks too) but never changes attendance or marks; keeps admissions and
+ *                exam forms (Office tab; principal and each HOD view theirs, read-only)
  * HOD            manage own department (subjects, classes, timetables, teaching, students, its staff); decides
  *                student leave (and how it counts) and teachers' leave; updates for the department
  * CLASS_TEACHER  own class: students and parent contacts, leave / OD requests, the class's daily and weekly
@@ -225,6 +226,21 @@ export function canPublishUpdateTo(a: Actor, departmentId: number | null) {
   return departmentId !== null && hodDepartmentIds(a).includes(departmentId);
 }
 
+/** Admissions and exam forms: the office and admin write. */
+export function canManageOffice(a: Actor) {
+  return isAdmin(a) || isOffice(a);
+}
+
+/** View a department's admissions and exam forms: whole-college roles, or that department's HOD. */
+export function canViewOffice(a: Actor, departmentId: number) {
+  return canViewDepartment(a, departmentId);
+}
+
+/** Departments whose admissions and exam forms this person sees: "ALL" or the HOD's departments. */
+export function officeDepartmentScope(a: Actor): number[] | "ALL" {
+  return seesWholeCollege(a) ? "ALL" : hodDepartmentIds(a);
+}
+
 /** Read the audit log (who changed what): admin only. */
 export function canViewAudit(a: Actor) {
   return isAdmin(a);
@@ -302,6 +318,7 @@ export function navFor(a: Actor): NavItem[] {
   items.push({ href: "/staff", label: "Staff", group: "Records" });
   if (anyClass) items.push({ href: "/reports", label: "Reports", group: "Records" });
   if (canViewMessages(a)) items.push({ href: "/messages", label: "Messages", group: "College" });
+  if (seesWholeCollege(a) || hodDepartmentIds(a).length > 0) items.push({ href: "/office", label: "Office", group: "College" });
   if (canPublishUpdates(a)) items.push({ href: "/updates", label: "Updates", group: "College" });
   items.push({ href: "/calendar", label: "Calendar", group: "College" });
   items.push({ href: "/staff-leave", label: staffLeaveScope(a) === "OWN" ? "My leave" : isPrincipal(a) && !isAdmin(a) ? "Who is away" : "Staff leave", group: "College" });
@@ -317,7 +334,7 @@ export function navFor(a: Actor): NavItem[] {
  */
 export function bottomNavFor(a: Actor, items: NavItem[]): NavItem[] {
   const prefer = isOffice(a) && !isAdmin(a)
-    ? ["/leaves", "/students", "/updates"]
+    ? ["/office", "/students", "/updates"]
     : overseesCollege(a) && !isAdmin(a)
       ? ["/reports", "/staff-leave", "/students"]
       : hodDepartmentIds(a).length > 0

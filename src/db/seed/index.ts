@@ -796,6 +796,40 @@ async function seed(tx: Tx, until: IsoDate) {
     updateMessages += sent.length;
   }
 
+  // --- Office: admissions and exam forms (dummy) ------------------------------
+  // Imported students have no admission row, so only these few show "pending" documents.
+  const officeBy = staffId.get(officeHead)!;
+  const csId = deptId.get("CS")!;
+  const idOf = (regNo: string) => students.find((s) => s.regNo === regNo)!.id;
+  const csFirstYear = [1, 2, 3, 4, 5].map((roll) => idOf(formatRegNo({ collegeCode: COLLEGE_CODE, departmentCode: "CS", admissionYear: ADMISSION_YEAR[1], roll })));
+  const csLateral = idOf(formatRegNo({ collegeCode: COLLEGE_CODE, departmentCode: "CS", admissionYear: 2026, roll: 301 }));
+  const given = "GIVEN" as const;
+  const pending = "PENDING" as const;
+  await tx.insert(t.admission).values([
+    { studentId: csFirstYear[0], entryRoute: "SSLC", category: "GM", sslcCard: given, tc: given, medical: given, casteCert: null, qualifyingCard: null, feePaid: true, createdBy: officeBy },
+    { studentId: csFirstYear[1], entryRoute: "SSLC", category: "GM", sslcCard: given, tc: pending, medical: pending, casteCert: null, qualifyingCard: null, feePaid: false, createdBy: officeBy },
+    { studentId: csFirstYear[2], entryRoute: "CBSE", category: "SC", sslcCard: given, tc: given, medical: given, casteCert: pending, qualifyingCard: null, feePaid: true, createdBy: officeBy },
+    { studentId: csFirstYear[3], entryRoute: "SSLC", category: "2A", sslcCard: pending, tc: given, medical: given, casteCert: given, qualifyingCard: null, feePaid: false, createdBy: officeBy },
+    { studentId: csFirstYear[4], entryRoute: "ICSE", category: "CAT1", sslcCard: given, tc: given, medical: pending, casteCert: given, qualifyingCard: null, feePaid: true, createdBy: officeBy },
+    { studentId: csLateral, entryRoute: "ITI", category: "GM", sslcCard: given, tc: given, medical: given, casteCert: null, qualifyingCard: pending, feePaid: false, createdBy: officeBy },
+  ]);
+
+  const csCourses = await tx.select({ id: t.course.id }).from(t.course).where(sql`department_id = ${csId} AND semester = 1`).orderBy(t.course.id); // back papers are from an earlier semester
+  const forms = await tx
+    .insert(t.examForm)
+    .values(studentsByClass.get("CS-3")!.slice(0, 10).map((s, i) => ({ termId: oddTerm.id, studentId: s.id, crn: `CR1126002020${12301 + i}`, givenOn: until, recordedBy: officeBy })))
+    .returning({ id: t.examForm.id });
+  await tx.insert(t.examFormBackPaper).values([
+    { examFormId: forms[0].id, courseId: csCourses[0].id },
+    { examFormId: forms[3].id, courseId: csCourses[1].id },
+    { examFormId: forms[3].id, courseId: csCourses[2].id },
+  ]);
+  const [alumnus] = await tx
+    .insert(t.student)
+    .values({ regNo: "204CS19005", name: "Demo Alumni", gender: "MALE", departmentId: csId, admissionYear: 2019, lateralEntry: false, status: "ALUMNI" })
+    .returning({ id: t.student.id });
+  await tx.insert(t.examBackPaperStudent).values({ termId: oddTerm.id, studentId: alumnus.id, addedBy: officeBy });
+
   await tx.insert(t.auditLog).values({
     action: "SEED",
     entity: "database",
